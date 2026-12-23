@@ -1,0 +1,1020 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mila Medika · Demo kasir & rekap</title>
+<meta name="description" content="Demo aplikasi kasir dan rekap Klinik Mata Mila Medika. Versi asli berjalan di Google Apps Script dan menyimpan ke Google Spreadsheet.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M2 16s5-9 14-9 14 9 14 9-5 9-14 9S2 16 2 16z' fill='%236e78ff'/%3E%3Ccircle cx='16' cy='16' r='4.5' fill='%23fff'/%3E%3C/svg%3E">
+</head>
+<body>
+<noscript>Demo ini butuh JavaScript.</noscript>
+<script>window.__MM_TEMPLATES = {"Index":"<!DOCTYPE html>\n<html lang=\"id\">\n<head>\n  <base target=\"_top\">\n  <meta charset=\"utf-8\">\n  <link rel=\"preconnect\" href=\"https://fonts.googleapis.com\">\n  <link rel=\"preconnect\" href=\"https://fonts.gstatic.com\" crossorigin>\n  <link href=\"https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap\" rel=\"stylesheet\">\n  <?!= include('Styles'); ?>\n</head>\n<body>\n  <\!-- ================= MASUK ================= -->\n  <section class=\"login\" id=\"v-login\">\n    <div class=\"card\">\n      <svg width=\"46\" height=\"46\" viewBox=\"0 0 46 46\" aria-hidden=\"true\"><use href=\"#logo\"/></svg>\n      <div id=\"login-box\">\n        <h1><?= settings.nama ?></h1>\n        <p>Masukkan PIN kasir atau PIN admin.</p>\n        <form id=\"login-form\" autocomplete=\"off\">\n          <label class=\"sr\" for=\"pin\">PIN</label>\n          <input class=\"pin num\" id=\"pin\" type=\"password\" inputmode=\"numeric\" maxlength=\"8\" autocomplete=\"current-password\" placeholder=\"••••\" required>\n          <button class=\"btn btn-dark btn-lg btn-w\" type=\"submit\">Masuk</button>\n          <p class=\"msg err\" id=\"login-msg\" role=\"alert\"></p>\n        </form>\n      </div>\n      <div id=\"setup-box\" hidden>\n        <h1>Siapkan <?= settings.nama ?></h1>\n        <p>Pertama kali dipakai. Buat dua PIN: PIN admin untuk mengatur harga dan melihat semua rekap, PIN kasir untuk petugas di meja kasir.</p>\n        <form id=\"setup-form\" autocomplete=\"off\">\n          <label class=\"f\">PIN admin (4–8 angka)<input class=\"num\" id=\"pin-admin\" type=\"password\" inputmode=\"numeric\" maxlength=\"8\" autocomplete=\"new-password\" required></label>\n          <label class=\"f\">PIN kasir (4–8 angka, beda dari PIN admin)<input class=\"num\" id=\"pin-kasir\" type=\"password\" inputmode=\"numeric\" maxlength=\"8\" autocomplete=\"new-password\" required></label>\n          <button class=\"btn btn-dark btn-lg btn-w\" type=\"submit\">Simpan dan mulai</button>\n          <p class=\"msg err\" id=\"setup-msg\" role=\"alert\"></p>\n        </form>\n      </div>\n    </div>\n  </section>\n\n  <\!-- ================= APLIKASI ================= -->\n  <div class=\"shell\" id=\"v-app\" hidden>\n    <div class=\"frame\">\n      <header class=\"top\">\n        <div class=\"brand\"><svg width=\"38\" height=\"38\" viewBox=\"0 0 46 46\" aria-hidden=\"true\"><use href=\"#logo\"/></svg><span id=\"brand-name\"><?= settings.nama ?></span></div>\n        <nav class=\"nav\" aria-label=\"Halaman\">\n          <button type=\"button\" data-view=\"dash\" aria-current=\"page\">Dashboard</button>\n          <button type=\"button\" data-view=\"kasir\">Kasir</button>\n          <button type=\"button\" data-view=\"rekap\">Rekap</button>\n          <button type=\"button\" data-view=\"menu\" data-admin>Obat & Tindakan</button>\n          <button type=\"button\" data-view=\"set\" data-admin>Pengaturan</button>\n        </nav>\n        <div class=\"who\">\n          <span class=\"chip\" id=\"sync\" title=\"Status penyimpanan\"><i></i><span id=\"sync-text\">Tersambung</span></span>\n          <button class=\"circle\" type=\"button\" data-act=\"logout\" title=\"Keluar\" aria-label=\"Keluar\">\n            <svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l5-5-5-5M15 12H4\"/></svg>\n          </button>\n        </div>\n      </header>\n\n      <\!-- ---------- dashboard ---------- -->\n      <section id=\"v-dash\">\n        <h1 class=\"greet\"><span id=\"greet-hello\">Selamat pagi</span> <span id=\"greet-role\">Admin</span></h1>\n        <p class=\"sub\" id=\"greet-date\"></p>\n        <div class=\"grid-dash\">\n          <div class=\"card\">\n            <div class=\"card-h\"><h2>Pendapatan hari ini</h2><span class=\"badge\" id=\"d-delta\">–</span></div>\n            <div class=\"big num\" id=\"d-rev\">Rp0</div>\n            <div class=\"meta\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\"><path d=\"M4 19h16M7 15l4-4 3 3 5-6\"/></svg><span id=\"d-yest\">Kemarin Rp0</span></div>\n          </div>\n          <div class=\"card\">\n            <div class=\"card-h\"><h2>Nota hari ini</h2><span class=\"badge\" id=\"d-avg-badge\">rata-rata</span></div>\n            <div class=\"big num\" id=\"d-count\">0</div>\n            <div class=\"meta\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\"><circle cx=\"12\" cy=\"12\" r=\"8\"/><path d=\"M12 8v4l3 2\"/></svg><span id=\"d-avg\">Rata-rata Rp0 per nota</span></div>\n          </div>\n          <div class=\"card\">\n            <div class=\"card-h\"><h2>7 hari terakhir</h2><span class=\"badge\" id=\"d-week-n\">0 nota</span></div>\n            <div class=\"big num\" id=\"d-week\">Rp0</div>\n            <div class=\"meta\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\"><rect x=\"4\" y=\"5\" width=\"16\" height=\"15\" rx=\"2\"/><path d=\"M4 10h16M9 3v4M15 3v4\"/></svg><span>Termasuk hari ini</span></div>\n          </div>\n          <div class=\"card cta\">\n            <div><h2>Pasien berikutnya?</h2><p>Buat kwitansi baru. Setiap nota langsung masuk ke spreadsheet dan rekap harian.</p></div>\n            <button class=\"btn btn-lime btn-lg btn-w\" type=\"button\" data-view=\"kasir\">Buka kasir</button>\n          </div>\n\n          <div class=\"card span-3\">\n            <div class=\"card-h\">\n              <div><h2>Pendapatan 14 hari</h2><small>Per hari, dipisah tindakan dan obat</small></div>\n              <div class=\"legend\"><span><i style=\"background:#5fa516\"></i>Tindakan</span><span><i style=\"background:#6e78ff\"></i>Obat</span></div>\n            </div>\n            <div class=\"chart\" id=\"chart-days\"></div>\n          </div>\n          <div class=\"card\">\n            <div class=\"card-h\"><div><h2>Cara bayar</h2><small>7 hari terakhir</small></div></div>\n            <div class=\"donut-wrap\" id=\"donut\"></div>\n            <div class=\"mlist\" id=\"mlist\"></div>\n          </div>\n\n          <div class=\"card span-2\">\n            <div class=\"card-h\"><div><h2>Paling sering terjual</h2><small>7 hari terakhir, menurut pendapatan</small></div></div>\n            <div class=\"list\" id=\"d-top\"></div>\n          </div>\n          <div class=\"card span-2\">\n            <div class=\"card-h\"><div><h2>Nota terakhir</h2><small>Klik untuk cetak ulang</small></div><button class=\"circle\" type=\"button\" data-view=\"rekap\" aria-label=\"Lihat semua di Rekap\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\"><path d=\"m9 6 6 6-6 6\"/></svg></button></div>\n            <div class=\"list\" id=\"d-recent\"></div>\n          </div>\n        </div>\n      </section>\n\n      <\!-- ---------- kasir ---------- -->\n      <section id=\"v-kasir\" hidden>\n        <div class=\"kasir\">\n          <div class=\"row\" style=\"gap:18px\">\n            <div class=\"card\">\n              <div class=\"card-h\"><div><h2>Pasien</h2><small>Nama boleh dikosongkan, tercatat sebagai Pasien Umum</small></div></div>\n              <div class=\"row c3\">\n                <label class=\"f\">Nama pasien<input id=\"p-nama\" maxlength=\"100\" autocomplete=\"off\" placeholder=\"Contoh: Bpk. Ahmad\"></label>\n                <label class=\"f\">No. RM / HP<input id=\"p-hp\" maxlength=\"40\" inputmode=\"tel\" autocomplete=\"off\" placeholder=\"0812…\"></label>\n                <label class=\"f\">Catatan / aturan pakai<input id=\"p-catatan\" maxlength=\"300\" autocomplete=\"off\" placeholder=\"Contoh: tetes 3x1 mata kanan\"></label>\n              </div>\n            </div>\n            <div class=\"card\">\n              <div class=\"tools\">\n                <div class=\"search\">\n                  <svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" aria-hidden=\"true\"><circle cx=\"11\" cy=\"11\" r=\"7\"/><path d=\"m20 20-3.5-3.5\"/></svg>\n                  <label class=\"sr\" for=\"q\">Cari obat atau tindakan</label>\n                  <input id=\"q\" type=\"search\" autocomplete=\"off\" placeholder=\"Cari obat atau tindakan…\">\n                </div>\n                <div class=\"seg\" role=\"group\" aria-label=\"Kategori\">\n                  <button type=\"button\" data-cat=\"Semua\" aria-pressed=\"true\">Semua</button>\n                  <button type=\"button\" data-cat=\"Tindakan\" aria-pressed=\"false\">Tindakan</button>\n                  <button type=\"button\" data-cat=\"Obat\" aria-pressed=\"false\">Obat</button>\n                </div>\n              </div>\n              <div class=\"catalog\" id=\"catalog\"></div>\n              <div class=\"custom\">\n                <label class=\"f\">Item lain (tidak ada di daftar)<input id=\"c-nama\" maxlength=\"100\" autocomplete=\"off\" placeholder=\"Nama item\"></label>\n                <label class=\"f\">Harga (Rp)<input id=\"c-harga\" inputmode=\"numeric\" autocomplete=\"off\" placeholder=\"0\"></label>\n                <label class=\"f\">Jenis<select id=\"c-kat\"><option>Obat</option><option>Tindakan</option></select></label>\n                <button class=\"btn btn-o\" type=\"button\" data-act=\"add-custom\">Tambah</button>\n              </div>\n            </div>\n          </div>\n\n          <aside class=\"side\" id=\"cart\">\n            <div class=\"card rc-card\">\n              <div class=\"card-h\" style=\"margin-bottom:12px\"><div><h2>Kwitansi</h2><small class=\"nota\">Nomor nota dibuat saat disimpan</small></div><span class=\"badge\" id=\"cart-count\">0 item</span></div>\n              <ul class=\"lines\" id=\"lines\"></ul>\n              <div style=\"padding-top:10px\">\n                <div class=\"sumr\"><span>Subtotal</span><span class=\"num\" id=\"subtotal\">Rp0</span></div>\n                <div class=\"sumr\"><label for=\"diskon\">Diskon (Rp)</label><input class=\"num\" id=\"diskon\" inputmode=\"numeric\" autocomplete=\"off\" placeholder=\"0\"></div>\n                <div class=\"total\"><span>Total</span><b class=\"num\" id=\"total\">Rp0</b></div>\n              </div>\n              <div class=\"pay\">\n                <div class=\"seg\" role=\"group\" aria-label=\"Cara bayar\" id=\"metode\">\n                  <button type=\"button\" data-metode=\"Tunai\" aria-pressed=\"true\">Tunai</button>\n                  <button type=\"button\" data-metode=\"QRIS\" aria-pressed=\"false\">QRIS</button>\n                  <button type=\"button\" data-metode=\"Transfer\" aria-pressed=\"false\">Transfer</button>\n                  <button type=\"button\" data-metode=\"Debit\" aria-pressed=\"false\">Debit</button>\n                </div>\n                <div class=\"row\" id=\"cash\" style=\"gap:8px\">\n                  <label class=\"f\">Uang diterima (Rp) <span class=\"hint\">kosongkan kalau uang pas</span><input class=\"num\" id=\"dibayar\" inputmode=\"numeric\" autocomplete=\"off\" placeholder=\"0\"></label>\n                  <div class=\"quick\" id=\"quick\"></div>\n                  <div class=\"change\" id=\"change\"><span>Kembalian</span><span class=\"num\" id=\"kembalian\">Rp0</span></div>\n                </div>\n              </div>\n              <div class=\"acts\">\n                <button class=\"btn btn-dark btn-lg btn-w\" type=\"button\" data-act=\"save-print\">Simpan & cetak</button>\n                <div class=\"two\">\n                  <button class=\"btn btn-o\" type=\"button\" data-act=\"save\">Simpan saja</button>\n                  <button class=\"btn btn-o\" type=\"button\" data-act=\"wa\" id=\"wa-btn\">Salin untuk WA</button>\n                </div>\n                <button class=\"btn btn-o btn-s\" type=\"button\" data-act=\"reset\">Kosongkan kwitansi</button>\n                <p class=\"msg\" id=\"cart-msg\" role=\"status\" aria-live=\"polite\"></p>\n              </div>\n            </div>\n          </aside>\n        </div>\n        <div class=\"mbar\"><div><small id=\"mbar-n\">0 item</small><b class=\"num\" id=\"mbar-total\">Rp0</b></div><button class=\"btn btn-dark\" type=\"button\" data-act=\"to-cart\">Lihat kwitansi</button></div>\n      </section>\n\n      <\!-- ---------- rekap ---------- -->\n      <section id=\"v-rekap\" hidden>\n        <div class=\"page-h\">\n          <div><h1>Rekap</h1><p id=\"r-range-text\">Hari ini</p></div>\n          <div class=\"seg\" role=\"group\" aria-label=\"Tampilan rekap\">\n            <button type=\"button\" data-rtab=\"harian\" aria-pressed=\"true\">Per hari</button>\n            <button type=\"button\" data-rtab=\"item\" aria-pressed=\"false\">Per item</button>\n            <button type=\"button\" data-rtab=\"nota\" aria-pressed=\"false\">Daftar nota</button>\n          </div>\n        </div>\n        <div class=\"filters\">\n          <div class=\"seg\" role=\"group\" aria-label=\"Rentang cepat\">\n            <button type=\"button\" data-quick=\"today\" aria-pressed=\"true\">Hari ini</button>\n            <button type=\"button\" data-quick=\"7\" aria-pressed=\"false\">7 hari</button>\n            <button type=\"button\" data-quick=\"month\" aria-pressed=\"false\">Bulan ini</button>\n            <button type=\"button\" data-quick=\"lastmonth\" aria-pressed=\"false\">Bulan lalu</button>\n          </div>\n          <label class=\"f\">Dari<input id=\"r-from\" type=\"date\"></label>\n          <label class=\"f\">Sampai<input id=\"r-to\" type=\"date\"></label>\n          <label class=\"f grow\" id=\"r-q-wrap\" hidden>Cari<input id=\"r-q\" type=\"search\" placeholder=\"Pasien, nota, atau item…\" autocomplete=\"off\"></label>\n          <button class=\"btn btn-o\" type=\"button\" data-act=\"csv\">Export CSV</button>\n          <button class=\"btn btn-o\" type=\"button\" data-act=\"open-sheet\" data-admin>Buka spreadsheet</button>\n        </div>\n        <div class=\"stats\">\n          <div class=\"stat\"><small>Pendapatan</small><b class=\"num\" id=\"r-rev\">Rp0</b></div>\n          <div class=\"stat\"><small>Nota</small><b class=\"num\" id=\"r-n\">0</b></div>\n          <div class=\"stat\"><small>Tindakan</small><b class=\"num\" id=\"r-tind\">Rp0</b></div>\n          <div class=\"stat\"><small>Obat</small><b class=\"num\" id=\"r-obat\">Rp0</b></div>\n          <div class=\"stat\"><small>Diskon diberikan</small><b class=\"num\" id=\"r-disc\">Rp0</b></div>\n        </div>\n        <div class=\"card\">\n          <div class=\"tbl\" id=\"r-table\"></div>\n        </div>\n      </section>\n\n      <\!-- ---------- menu ---------- -->\n      <section id=\"v-menu\" hidden>\n        <div class=\"page-h\"><div><h1>Obat & Tindakan</h1><p>Harga di sini dipakai semua perangkat kasir dan dihitung ulang di server saat nota disimpan.</p></div></div>\n        <div class=\"card\" style=\"margin-bottom:18px\">\n          <div class=\"card-h\"><h2 id=\"m-title\">Tambah item</h2></div>\n          <form class=\"menu-form\" id=\"m-form\" autocomplete=\"off\">\n            <input type=\"hidden\" id=\"m-id\">\n            <label class=\"f\">Nama<input id=\"m-nama\" maxlength=\"100\" required placeholder=\"Misal: Polydex\"></label>\n            <label class=\"f\">Varian / satuan<input id=\"m-satuan\" maxlength=\"60\" placeholder=\"Misal: Botol\"></label>\n            <label class=\"f\">Jenis<select id=\"m-kat\"><option>Obat</option><option>Tindakan</option></select></label>\n            <label class=\"f\">Harga (Rp)<input id=\"m-harga\" inputmode=\"numeric\" required placeholder=\"75.000\"></label>\n            <div style=\"display:flex;gap:8px\"><button class=\"btn btn-dark\" type=\"submit\" id=\"m-submit\">Tambah</button><button class=\"btn btn-o\" type=\"button\" data-act=\"m-cancel\" id=\"m-cancel\" hidden>Batal</button></div>\n          </form>\n        </div>\n        <div class=\"card\">\n          <div class=\"tools\"><div class=\"search\"><svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" aria-hidden=\"true\"><circle cx=\"11\" cy=\"11\" r=\"7\"/><path d=\"m20 20-3.5-3.5\"/></svg><label class=\"sr\" for=\"m-q\">Cari</label><input id=\"m-q\" type=\"search\" placeholder=\"Cari item…\" autocomplete=\"off\"></div><span class=\"hint\" id=\"m-count\"></span></div>\n          <div class=\"tbl\" id=\"m-table\"></div>\n        </div>\n      </section>\n\n      <\!-- ---------- pengaturan ---------- -->\n      <section id=\"v-set\" hidden>\n        <div class=\"page-h\"><div><h1>Pengaturan</h1><p>Berlaku untuk semua perangkat yang membuka aplikasi ini.</p></div></div>\n        <div class=\"set-grid\">\n          <div class=\"card\">\n            <div class=\"card-h\"><h2>Klinik dan kwitansi</h2></div>\n            <form id=\"set-form\" autocomplete=\"off\">\n              <label class=\"f\">Nama klinik<input id=\"s-nama\" maxlength=\"80\" required></label>\n              <label class=\"f\">Alamat<input id=\"s-alamat\" maxlength=\"160\"></label>\n              <label class=\"f\">Telp / WA<input id=\"s-kontak\" maxlength=\"60\"></label>\n              <div class=\"row c2\">\n                <label class=\"f\">Ukuran kertas<select id=\"s-paper\"><option value=\"80\">Struk 80 mm</option><option value=\"58\">Struk 58 mm</option><option value=\"A5\">A5</option><option value=\"A4\">A4</option></select></label>\n                <label class=\"f\">Cara cetak<select id=\"s-print\"><option value=\"tab\">Buka tab struk (aman di Google Sites)</option><option value=\"direct\">Langsung dari halaman ini</option></select></label>\n              </div>\n              <label class=\"f\">Pesan di bawah kwitansi<input id=\"s-footer\" maxlength=\"160\"></label>\n              <div><button class=\"btn btn-dark\" type=\"submit\">Simpan</button></div>\n              <p class=\"msg\" id=\"set-msg\" role=\"status\"></p>\n            </form>\n          </div>\n          <div class=\"row\" style=\"gap:18px\">\n            <div class=\"card\">\n              <div class=\"card-h\"><div><h2>Ganti PIN</h2><small>Kosongkan PIN yang tidak diganti</small></div></div>\n              <form id=\"pin-form\" autocomplete=\"off\">\n                <label class=\"f\">PIN admin saat ini<input id=\"pc-cur\" type=\"password\" inputmode=\"numeric\" maxlength=\"8\" autocomplete=\"current-password\" required></label>\n                <div class=\"row c2\">\n                  <label class=\"f\">PIN admin baru<input id=\"pc-admin\" type=\"password\" inputmode=\"numeric\" maxlength=\"8\" autocomplete=\"new-password\"></label>\n                  <label class=\"f\">PIN kasir baru<input id=\"pc-kasir\" type=\"password\" inputmode=\"numeric\" maxlength=\"8\" autocomplete=\"new-password\"></label>\n                </div>\n                <div><button class=\"btn btn-dark\" type=\"submit\">Ganti PIN</button></div>\n                <p class=\"msg\" id=\"pin-msg\" role=\"status\"></p>\n              </form>\n            </div>\n            <div class=\"card\">\n              <div class=\"card-h\"><div><h2>Data</h2><small>Semua transaksi tersimpan di spreadsheet ini</small></div></div>\n              <div style=\"display:flex;gap:8px;flex-wrap:wrap\">\n                <button class=\"btn btn-o\" type=\"button\" data-act=\"open-sheet\">Buka spreadsheet</button>\n                <button class=\"btn btn-o\" type=\"button\" data-act=\"rebuild\">Hitung ulang Rekap Harian</button>\n              </div>\n              <p class=\"msg\" id=\"data-msg\" role=\"status\"></p>\n            </div>\n          </div>\n        </div>\n      </section>\n    </div>\n  </div>\n\n  <div id=\"toast\" role=\"status\" aria-live=\"polite\"></div>\n  <div id=\"print-area\"></div>\n\n  <svg width=\"0\" height=\"0\" style=\"position:absolute\" aria-hidden=\"true\">\n    <symbol id=\"logo\" viewBox=\"0 0 46 46\">\n      <path d=\"M5 23c4.5-8 10.6-12 18-12s13.5 4 18 12c-4.5 8-10.6 12-18 12S9.5 31 5 23Z\" fill=\"#6e78ff\"/>\n      <circle cx=\"23\" cy=\"23\" r=\"7.5\" fill=\"#fff\"/>\n      <circle cx=\"23\" cy=\"23\" r=\"3.6\" fill=\"#1f2633\"/>\n    </symbol>\n  </svg>\n\n  <?!= include('App'); ?>\n</body>\n</html>\n","Styles":"<style>\n  :root {\n    --bg: #eeeeee;\n    --surface: #f6f6f6;\n    --card: #ffffff;\n    --ink: #1c2230;\n    --ink-2: #5b6271;\n    --ink-3: #9096a3;\n    --line: #e7e7e9;\n    --pill: #ebebec;\n    --dark: #1f2633;\n    --peri: #6e78ff;\n    --peri-soft: #eceeff;\n    --lime: #b8f04a;\n    --green: #5fa516;\n    --green-ink: #3f7a0b;\n    --red: #d1453b;\n    --red-soft: #fdeeed;\n    --amber: #a8650c;\n    --amber-soft: #fdf3e2;\n    --r-xl: 28px;\n    --r-lg: 20px;\n    --r: 14px;\n    --font: \"Inter\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, Arial, sans-serif;\n  }\n  * { box-sizing: border-box; }\n  html, body { margin: 0; }\n  body { font: 15px/1.5 var(--font); color: var(--ink); background: var(--bg); -webkit-font-smoothing: antialiased; }\n  .num { font-variant-numeric: tabular-nums; }\n  button, input, select, textarea { font: inherit; color: inherit; }\n  :focus-visible { outline: 3px solid rgba(110, 120, 255, .45); outline-offset: 2px; }\n  [hidden] { display: none !important; }\n  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }\n\n  /* ---------- bingkai ---------- */\n  .shell { max-width: 1360px; margin: 0 auto; padding: 22px 24px 96px; }\n  .frame { background: var(--surface); border-radius: 34px; padding: 26px 28px 34px; min-height: calc(100vh - 44px); }\n  .top { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; margin-bottom: 30px; }\n  .brand { display: flex; align-items: center; gap: 12px; margin-right: auto; font-weight: 700; font-size: 22px; letter-spacing: -.02em; }\n  .brand svg { flex: none; }\n  .nav { display: flex; gap: 8px; flex-wrap: wrap; }\n  .nav button { border: 0; background: var(--pill); padding: 0 22px; height: 48px; border-radius: 999px; font-size: 15px; font-weight: 500; cursor: pointer; color: var(--ink); }\n  .nav button:hover { background: #e2e2e4; }\n  .nav button[aria-current=\"page\"] { background: var(--dark); color: #fff; }\n  .who { display: flex; align-items: center; gap: 8px; }\n  .chip { display: inline-flex; align-items: center; gap: 7px; height: 36px; padding: 0 14px; border-radius: 999px; background: var(--card); border: 1px solid var(--line); font-size: 13px; font-weight: 600; }\n  .chip i { width: 8px; height: 8px; border-radius: 50%; background: var(--green); }\n  .chip.wait i { background: #f0a020; }\n  .chip.err i { background: var(--red); }\n  .circle { width: 44px; height: 44px; border-radius: 50%; border: 1px solid #d6d7db; background: var(--card); display: inline-grid; place-items: center; cursor: pointer; color: var(--ink); flex: none; }\n  .circle:hover { border-color: var(--ink-3); }\n  .circle svg { width: 18px; height: 18px; }\n\n  h1.greet { font-size: clamp(32px, 4vw, 50px); font-weight: 500; letter-spacing: -.035em; line-height: 1.1; margin: 0 0 6px; }\n  h1.greet span { color: #a2a6b0; }\n  .sub { color: var(--ink-2); margin: 0 0 26px; }\n  .page-h { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 22px; }\n  .page-h h1 { font-size: clamp(28px, 3vw, 40px); font-weight: 500; letter-spacing: -.03em; margin: 0; line-height: 1.15; }\n  .page-h p { margin: 4px 0 0; color: var(--ink-2); }\n\n  /* ---------- kartu ---------- */\n  .card { background: var(--card); border-radius: var(--r-xl); padding: 24px 26px; min-width: 0; container-type: inline-size; }\n  .card-h { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 14px; }\n  .card-h h2 { font-size: 19px; font-weight: 500; margin: 0; letter-spacing: -.01em; }\n  .card-h small { display: block; color: var(--ink-2); font-size: 13px; margin-top: 2px; }\n  .badge { display: inline-flex; align-items: center; height: 28px; padding: 0 11px; border-radius: 999px; border: 1px solid #cfd2d8; font-size: 13px; font-weight: 500; white-space: nowrap; }\n  .badge.up { border-color: #b9dc8f; background: #f2fae6; color: var(--green-ink); }\n  .badge.down { border-color: #efc1bc; background: var(--red-soft); color: var(--red); }\n  .big { font-size: clamp(22px, 14cqi, 50px); white-space: nowrap; font-weight: 400; letter-spacing: -.04em; line-height: 1.05; margin: 18px 0 10px; }\n  .meta { display: flex; align-items: center; gap: 8px; color: var(--ink-2); font-size: 14px; }\n  .meta svg { width: 15px; height: 15px; flex: none; }\n\n  .grid-dash { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px; }\n  .span-2 { grid-column: span 2; }\n  .span-3 { grid-column: span 3; }\n  .span-4 { grid-column: 1 / -1; }\n  .cta { background: var(--dark); color: #fff; display: flex; flex-direction: column; justify-content: space-between; }\n  .cta h2 { color: #fff; }\n  .cta p { color: #b5bac5; margin: 8px 0 20px; font-size: 14px; }\n\n  /* ---------- tombol & isian ---------- */\n  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 46px; padding: 0 22px; border-radius: 999px; border: 1px solid transparent; font-weight: 600; font-size: 14.5px; cursor: pointer; white-space: nowrap; text-decoration: none; }\n  .btn:disabled { opacity: .45; cursor: not-allowed; }\n  .btn-dark { background: var(--dark); color: #fff; }\n  .btn-dark:hover:not(:disabled) { background: #0f141d; }\n  .btn-lime { background: var(--lime); color: var(--dark); }\n  .btn-lime:hover:not(:disabled) { background: #a7e43a; }\n  .btn-peri { background: var(--peri); color: #fff; }\n  .btn-peri:hover:not(:disabled) { background: #5a64f0; }\n  .btn-o { background: var(--card); border-color: #cfd2d8; color: var(--ink); }\n  .btn-o:hover:not(:disabled) { border-color: var(--ink-3); }\n  .btn-red { background: var(--card); border-color: #efc1bc; color: var(--red); }\n  .btn-red:hover:not(:disabled) { background: var(--red-soft); }\n  .btn-s { height: 36px; padding: 0 15px; font-size: 13.5px; }\n  .btn-lg { height: 56px; font-size: 16px; }\n  .btn-w { width: 100%; }\n  label.f { display: grid; gap: 6px; font-size: 13px; font-weight: 600; color: var(--ink-2); }\n  input, select, textarea { width: 100%; height: 46px; border: 1px solid #d6d8dd; border-radius: var(--r); padding: 0 14px; background: #fff; font-size: 15px; }\n  textarea { height: auto; padding: 10px 14px; }\n  input:focus, select:focus, textarea:focus { outline: none; border-color: var(--peri); box-shadow: 0 0 0 4px rgba(110, 120, 255, .16); }\n  .hint { font-weight: 400; color: var(--ink-3); font-size: 12.5px; }\n  .row { display: grid; gap: 14px; }\n  .c2 { grid-template-columns: 1fr 1fr; }\n  .c3 { grid-template-columns: 1.2fr 1fr 1.5fr; }\n  .seg { display: inline-flex; gap: 4px; background: var(--pill); padding: 4px; border-radius: 999px; flex-wrap: wrap; }\n  .seg button { border: 0; background: transparent; height: 36px; padding: 0 15px; border-radius: 999px; font-size: 13.5px; font-weight: 600; color: var(--ink-2); cursor: pointer; }\n  .seg button[aria-pressed=\"true\"] { background: var(--card); color: var(--ink); box-shadow: 0 1px 3px rgba(0, 0, 0, .08); }\n  .msg { margin: 0; font-size: 13.5px; min-height: 1.4em; }\n  .msg.err { color: var(--red); }\n  .msg.ok { color: var(--green-ink); }\n\n  /* ---------- grafik ---------- */\n  .chart { position: relative; }\n  .chart svg { display: block; width: 100%; height: auto; overflow: visible; }\n  .chart .axis text { font-size: 12px; fill: var(--ink-3); }\n  .chart .axis line { stroke: #e4e4e7; stroke-dasharray: 3 4; }\n  .chart .xl { font-size: 12.5px; fill: var(--ink-2); }\n  .chart .hit { fill: transparent; cursor: pointer; }\n  .tip { position: absolute; pointer-events: none; background: #fff; border-radius: 14px; box-shadow: 0 8px 28px rgba(28, 34, 48, .14); padding: 10px 14px 10px 14px; min-width: 170px; border-right: 5px solid var(--dark); font-size: 13px; transform: translate(-50%, -100%); white-space: nowrap; }\n  .tip b { display: block; font-size: 20px; font-weight: 600; letter-spacing: -.02em; }\n  .tip .r { display: flex; justify-content: space-between; gap: 14px; color: var(--ink-2); }\n  .legend { display: flex; gap: 16px; flex-wrap: wrap; font-size: 13px; color: var(--ink-2); }\n  .legend span { display: inline-flex; align-items: center; gap: 7px; }\n  .legend i { width: 12px; height: 12px; border-radius: 4px; display: inline-block; }\n  .donut-wrap { display: grid; place-items: center; position: relative; margin: 6px 0 14px; }\n  .donut-wrap .c { position: absolute; text-align: center; }\n  .donut-wrap .c b { display: block; font-size: 40px; font-weight: 400; letter-spacing: -.04em; line-height: 1; }\n  .donut-wrap .c small { color: var(--ink-2); }\n  .mlist { display: grid; gap: 10px; }\n  .mrow { display: grid; grid-template-columns: 78px 1fr auto; gap: 10px; align-items: center; font-size: 13.5px; }\n  .mrow .bar { height: 8px; border-radius: 4px; background: var(--pill); overflow: hidden; }\n  .mrow .bar i { display: block; height: 100%; background: var(--peri); border-radius: 4px; }\n  .list { display: grid; }\n  .li { display: grid; grid-template-columns: 34px 1fr auto; gap: 12px; align-items: center; padding: 11px 0; border-bottom: 1px solid var(--line); }\n  .li:last-child { border-bottom: 0; }\n  .li .n { width: 34px; height: 34px; border-radius: 50%; background: var(--peri-soft); color: var(--peri); display: grid; place-items: center; font-weight: 700; font-size: 13px; }\n  .li b { display: block; font-weight: 600; font-size: 14px; line-height: 1.3; }\n  .li small { color: var(--ink-3); font-size: 12.5px; }\n  .li .v { text-align: right; font-weight: 600; }\n  .empty { color: var(--ink-3); text-align: center; padding: 26px 8px; grid-column: 1 / -1; }\n\n  /* ---------- kasir ---------- */\n  .kasir { display: grid; grid-template-columns: minmax(0, 1fr) 420px; gap: 18px; align-items: start; }\n  .side { position: sticky; top: 16px; }\n  .search { position: relative; flex: 1; min-width: 220px; }\n  .search input { padding-left: 44px; border-radius: 999px; background: var(--surface); border-color: transparent; }\n  .search input:focus { background: #fff; }\n  .search svg { position: absolute; left: 16px; top: 50%; transform: translateY(-50%); color: var(--ink-3); }\n  .tools { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 16px; }\n  .catalog { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; max-height: 62vh; overflow-y: auto; padding: 2px; }\n  .grp { border: 1px solid var(--line); border-radius: var(--r-lg); padding: 14px; }\n  .grp.has { border-color: #b9bdfc; background: #fafaff; }\n  .grp-h { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 10px; }\n  .grp-h b { font-weight: 600; font-size: 15px; line-height: 1.3; }\n  .tag { font-size: 11.5px; font-weight: 600; color: var(--ink-3); flex: none; }\n  .tag.t { color: var(--green-ink); }\n  .vars { display: grid; gap: 6px; }\n  .var { position: relative; display: flex; justify-content: space-between; align-items: center; gap: 8px; width: 100%; min-height: 42px; padding: 0 14px; border: 1px solid #e2e3e7; border-radius: 12px; background: #fff; cursor: pointer; font-size: 13.5px; text-align: left; }\n  .var:hover { border-color: var(--peri); }\n  .var span:first-child { color: var(--ink-2); }\n  .var .num { font-weight: 600; }\n  .var.on { border-color: var(--peri); background: var(--peri-soft); }\n  .var .q { position: absolute; top: -8px; right: -6px; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 11px; background: var(--peri); color: #fff; font-size: 12px; font-weight: 700; display: grid; place-items: center; }\n  .custom { display: grid; grid-template-columns: 1.6fr 1fr 0.9fr auto; gap: 10px; align-items: end; margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line); }\n\n  .rc-card { padding: 22px 22px 18px; }\n  .nota { font-size: 12.5px; color: var(--ink-3); font-weight: 500; }\n  .lines { list-style: none; margin: 0 -22px; padding: 0; max-height: 300px; overflow-y: auto; border-top: 1px solid var(--line); }\n  .line { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; gap: 8px; align-items: center; padding: 10px 22px; border-bottom: 1px solid var(--line); }\n  .line b { display: block; font-weight: 600; font-size: 14px; line-height: 1.3; }\n  .line small { color: var(--ink-3); font-size: 12.5px; }\n  .step { display: inline-flex; align-items: center; border: 1px solid #d6d8dd; border-radius: 999px; overflow: hidden; }\n  .step button { width: 32px; height: 32px; border: 0; background: transparent; cursor: pointer; font-size: 17px; }\n  .step button:hover { background: var(--pill); }\n  .step input { width: 40px; height: 32px; border: 0; border-radius: 0; padding: 0; text-align: center; font-weight: 700; }\n  .line .s { min-width: 84px; text-align: right; font-weight: 600; }\n  .x { width: 30px; height: 30px; border: 0; background: transparent; border-radius: 50%; color: var(--ink-3); cursor: pointer; font-size: 18px; }\n  .x:hover { background: var(--red-soft); color: var(--red); }\n  .lines .empty { padding: 26px 22px; }\n  .sumr { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 14px; color: var(--ink-2); padding: 4px 0; }\n  .sumr input { width: 150px; height: 38px; text-align: right; }\n  .total { display: flex; justify-content: space-between; align-items: baseline; padding: 8px 0 12px; }\n  .total span { font-weight: 600; }\n  .total b { font-size: 34px; font-weight: 500; letter-spacing: -.03em; }\n  .pay { display: grid; gap: 10px; padding: 12px 0; border-top: 1px solid var(--line); }\n  .pay .seg { display: flex; }\n  .pay .seg button { flex: 1; }\n  .quick { display: flex; gap: 6px; flex-wrap: wrap; }\n  .quick button { height: 32px; padding: 0 12px; border-radius: 999px; border: 1px solid #d6d8dd; background: #fff; font-size: 12.5px; font-weight: 600; cursor: pointer; }\n  .quick button:hover { border-color: var(--ink-3); }\n  .change { display: flex; justify-content: space-between; font-weight: 700; }\n  .change.bad { color: var(--red); }\n  .acts { display: grid; gap: 8px; padding-top: 12px; border-top: 1px solid var(--line); }\n  .acts .two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }\n  .mbar { display: none; }\n\n  /* ---------- tabel ---------- */\n  .filters { display: flex; gap: 10px; flex-wrap: wrap; align-items: end; margin-bottom: 18px; }\n  .filters input[type=date] { width: auto; }\n  .filters .grow { flex: 1; min-width: 200px; }\n  .stats { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; margin-bottom: 18px; }\n  .stat { background: var(--card); border-radius: var(--r-lg); padding: 16px 18px; }\n  .stat small { color: var(--ink-2); font-size: 13px; }\n  .stat b { display: block; font-size: 24px; font-weight: 500; letter-spacing: -.02em; margin-top: 4px; }\n  .tbl { overflow-x: auto; margin: 0 -26px; }\n  table { width: 100%; border-collapse: collapse; font-size: 14px; }\n  th, td { text-align: left; padding: 12px 14px; border-bottom: 1px solid var(--line); vertical-align: top; }\n  th:first-child, td:first-child { padding-left: 26px; }\n  th:last-child, td:last-child { padding-right: 26px; }\n  th { font-size: 12.5px; font-weight: 600; color: var(--ink-2); white-space: nowrap; }\n  td.r, th.r { text-align: right; }\n  td.nw { white-space: nowrap; }\n  td .it { color: var(--ink-2); max-width: 420px; }\n  tfoot td { font-weight: 700; border-bottom: 0; }\n  .pill { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; background: var(--pill); }\n  .pill.t { background: #eef7e3; color: var(--green-ink); }\n  .pill.o { background: var(--peri-soft); color: #4a53d9; }\n  .pill.off { background: var(--red-soft); color: var(--red); }\n  .note { border-radius: var(--r); padding: 12px 14px; font-size: 14px; background: var(--amber-soft); color: #6b4308; margin-bottom: 16px; }\n  .note.err { background: var(--red-soft); color: #7d2318; }\n\n  .menu-form { display: grid; grid-template-columns: 1.6fr 1.2fr 1fr 1fr auto; gap: 12px; align-items: end; }\n  .set-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; align-items: start; }\n  .set-grid form { display: grid; gap: 14px; }\n\n  /* ---------- masuk ---------- */\n  .login { min-height: 100vh; display: grid; place-items: center; padding: 24px; }\n  .login .card { width: min(440px, 100%); padding: 32px; }\n  .login h1 { font-size: 30px; font-weight: 500; letter-spacing: -.03em; margin: 22px 0 6px; line-height: 1.15; }\n  .login p { color: var(--ink-2); margin: 0 0 22px; }\n  .login form { display: grid; gap: 14px; }\n  .pin { font-size: 26px; letter-spacing: .4em; text-align: center; height: 60px; }\n\n  /* ---------- toast & cetak ---------- */\n  #toast { position: fixed; left: 50%; bottom: 26px; transform: translate(-50%, 20px); background: var(--dark); color: #fff; padding: 12px 20px; border-radius: 999px; font-size: 14px; font-weight: 600; opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; z-index: 90; max-width: calc(100% - 32px); text-align: center; }\n  #toast.show { opacity: 1; transform: translate(-50%, 0); }\n  #toast.err { background: var(--red); }\n  .loading { opacity: .55; pointer-events: none; transition: opacity .15s; }\n  #print-area { display: none; }\n\n  @media (max-width: 1180px) {\n    .grid-dash { grid-template-columns: repeat(2, minmax(0, 1fr)); }\n    .span-3 { grid-column: span 2; }\n    .kasir { grid-template-columns: minmax(0, 1fr) 380px; }\n    .stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }\n    .menu-form { grid-template-columns: 1fr 1fr; }\n  }\n  @media (max-width: 920px) {\n    .shell { padding: 0 0 96px; }\n    .frame { border-radius: 0; padding: 18px 16px 28px; }\n    .kasir { grid-template-columns: 1fr; }\n    .side { position: static; }\n    .catalog { max-height: none; }\n    .set-grid { grid-template-columns: 1fr; }\n    .mbar { display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; align-items: center; gap: 12px; background: #fff; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); box-shadow: 0 -8px 24px rgba(0, 0, 0, .08); }\n    .mbar div { margin-right: auto; }\n    .mbar small { display: block; color: var(--ink-3); font-size: 12px; }\n    .mbar b { font-size: 21px; font-weight: 600; }\n  }\n  @media (max-width: 640px) {\n    .top { gap: 12px; margin-bottom: 20px; }\n    .nav { order: 3; width: 100%; overflow-x: auto; flex-wrap: nowrap; scrollbar-width: none; }\n    .nav button { height: 42px; padding: 0 16px; flex: none; font-size: 14px; }\n    .grid-dash { grid-template-columns: 1fr; }\n    .span-2, .span-3 { grid-column: auto; }\n    .card { padding: 20px 18px; border-radius: 24px; }\n    .row.c2, .row.c3 { grid-template-columns: 1fr; }\n    .custom { grid-template-columns: 1fr 1fr; }\n    .custom .btn { grid-column: 1 / -1; }\n    .catalog { grid-template-columns: 1fr; }\n    .line { grid-template-columns: minmax(0, 1fr) auto; row-gap: 4px; }\n    .line .s { text-align: left; min-width: 0; }\n    .line .x { justify-self: end; }\n    .lines, .tbl { margin-left: -18px; margin-right: -18px; }\n    .stats { grid-template-columns: 1fr 1fr; }\n    .menu-form { grid-template-columns: 1fr; }\n    th:first-child, td:first-child { padding-left: 18px; }\n    th:last-child, td:last-child { padding-right: 18px; }\n  }\n\n  @media print {\n    body { background: #fff; }\n    body > *:not(#print-area) { display: none !important; }\n    #print-area { display: block !important; }\n  }\n</style>\n","App":"<script>\n\"use strict\";\n(function () {\n  // ======================= dasar =======================\n  const $ = (id) => document.getElementById(id);\n  const fmt = new Intl.NumberFormat(\"id-ID\");\n  const rp = (n) => \"Rp\" + fmt.format(Math.round(Number(n) || 0));\n  const intOf = (s) => { const n = parseInt(String(s == null ? \"\" : s).replace(/[^\\d]/g, \"\"), 10); return isFinite(n) ? n : 0; };\n  const pad = (n) => String(n).padStart(2, \"0\");\n  const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;\n  const fmtDT = (iso) => new Date(iso).toLocaleString(\"id-ID\", { day: \"2-digit\", month: \"short\", hour: \"2-digit\", minute: \"2-digit\" });\n  const fmtDay = (s) => new Date(s + \"T12:00:00\").toLocaleDateString(\"id-ID\", { weekday: \"short\", day: \"numeric\", month: \"short\" });\n  const shortRp = (n) => n >= 1e6 ? (n / 1e6).toLocaleString(\"id-ID\", { maximumFractionDigits: 2 }) + \" jt\" : n >= 1e3 ? Math.round(n / 1e3) + \" rb\" : String(n);\n\n  function el(tag, attrs, ...kids) {\n    const e = document.createElement(tag);\n    for (const [k, v] of Object.entries(attrs || {})) {\n      if (v == null || v === false) continue;\n      if (k === \"class\") e.className = v;\n      else if (k === \"text\") e.textContent = v;\n      else if (k === \"style\") e.setAttribute(\"style\", v);\n      else if (k.startsWith(\"data-\") || k.startsWith(\"aria-\") || [\"type\", \"title\", \"colspan\", \"role\"].includes(k)) e.setAttribute(k, v === true ? \"\" : v);\n      else e[k] = v;\n    }\n    for (const kid of kids.flat()) if (kid != null && kid !== false) e.append(kid.nodeType ? kid : String(kid));\n    return e;\n  }\n  const NS = \"http://www.w3.org/2000/svg\";\n  function sv(tag, attrs, ...kids) {\n    const e = document.createElementNS(NS, tag);\n    for (const [k, v] of Object.entries(attrs || {})) if (v != null) e.setAttribute(k, v);\n    for (const kid of kids.flat()) if (kid != null) e.append(kid.nodeType ? kid : document.createTextNode(String(kid)));\n    return e;\n  }\n\n  let toastTimer = 0;\n  function toast(msg, isErr) {\n    const t = $(\"toast\");\n    t.textContent = msg;\n    t.className = \"show\" + (isErr ? \" err\" : \"\");\n    clearTimeout(toastTimer);\n    toastTimer = setTimeout(() => { t.className = \"\"; }, 3400);\n  }\n\n  // Penyimpanan browser bisa diblokir di dalam Google Sites; semua akses dibungkus try.\n  const store = {\n    get(k) { try { return JSON.parse(sessionStorage.getItem(k)); } catch (e) { return null; } },\n    set(k, v) { try { sessionStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* tidak tersedia */ } },\n    del(k) { try { sessionStorage.removeItem(k); } catch (e) { /* tidak tersedia */ } },\n  };\n\n  // ======================= panggilan server =======================\n  function call(fn, ...args) {\n    return new Promise((resolve, reject) => {\n      google.script.run\n        .withSuccessHandler((res) => {\n          if (res && res.ok) return resolve(res.data);\n          const e = new Error((res && res.message) || \"Gagal.\");\n          e.code = res && res.code;\n          reject(e);\n        })\n        .withFailureHandler((err) => {\n          const e = new Error(\"Tidak tersambung ke server. Periksa internet lalu coba lagi.\");\n          e.code = \"NETWORK\";\n          e.cause = err;\n          reject(e);\n        })[fn](...args);\n    });\n  }\n  async function api(action, payload) {\n    try {\n      return await call(\"api\", state.token, action, payload || {});\n    } catch (e) {\n      if (e.code === \"SESSION\") { logout(true); toast(\"Sesi berakhir. Masuk lagi.\", true); }\n      throw e;\n    }\n  }\n\n  // ======================= keadaan =======================\n  const state = {\n    token: null, role: null, settings: null, menu: [],\n    cart: [], metode: \"Tunai\", cat: \"Semua\", ref: newRef(), saving: false,\n    pending: store.get(\"mm_pending\") || [],\n    rtab: \"harian\", rquick: \"today\", rdata: null, ldata: null,\n  };\n  function newRef() {\n    const b = crypto.getRandomValues(new Uint8Array(12));\n    return \"r\" + Array.from(b, (x) => x.toString(16).padStart(2, \"0\")).join(\"\");\n  }\n\n  // ======================= masuk =======================\n  function showApp() {\n    $(\"v-login\").hidden = true;\n    $(\"v-app\").hidden = false;\n    document.querySelectorAll(\"[data-admin]\").forEach((n) => { n.hidden = state.role !== \"admin\"; });\n    $(\"greet-role\").textContent = state.role === \"admin\" ? \"Admin\" : \"Kasir\";\n    applySettings();\n    syncChip();\n  }\n  function logout(silent) {\n    if (!silent && state.token) api(\"logout\").catch(() => {});\n    state.token = null; state.role = null;\n    store.del(\"mm_session\");\n    $(\"v-app\").hidden = true;\n    $(\"v-login\").hidden = false;\n    $(\"setup-box\").hidden = true;\n    $(\"login-box\").hidden = false;\n    $(\"pin\").value = \"\";\n    $(\"pin\").focus();\n  }\n\n  $(\"login-form\").addEventListener(\"submit\", async (ev) => {\n    ev.preventDefault();\n    const btn = ev.submitter || ev.target.querySelector(\"button\");\n    $(\"login-msg\").textContent = \"\";\n    btn.disabled = true;\n    try {\n      const r = await call(\"login\", $(\"pin\").value);\n      if (r.setup) { $(\"login-box\").hidden = true; $(\"setup-box\").hidden = false; $(\"pin-admin\").focus(); return; }\n      await startSession(r);\n    } catch (e) {\n      $(\"login-msg\").textContent = e.message;\n      $(\"pin\").select();\n    } finally {\n      btn.disabled = false;\n    }\n  });\n  $(\"setup-form\").addEventListener(\"submit\", async (ev) => {\n    ev.preventDefault();\n    const btn = ev.target.querySelector(\"button\");\n    btn.disabled = true;\n    $(\"setup-msg\").textContent = \"\";\n    try {\n      const r = await call(\"setupPins\", $(\"pin-admin\").value, $(\"pin-kasir\").value);\n      await startSession(r);\n      toast(\"PIN tersimpan. Lembar Transaksi, Detail, Rekap Harian, dan Menu sudah disiapkan.\");\n    } catch (e) {\n      $(\"setup-msg\").textContent = e.message;\n    } finally {\n      btn.disabled = false;\n    }\n  });\n\n  async function startSession(r) {\n    state.token = r.token; state.role = r.role; state.settings = r.settings;\n    store.set(\"mm_session\", { token: r.token, role: r.role });\n    const boot = await api(\"bootstrap\");\n    state.settings = boot.settings; state.menu = boot.menu;\n    showApp();\n    renderDash(boot.dashboard);\n    renderCatalog(); renderCart();\n    show(\"dash\");\n    flushPending();\n  }\n\n  // ======================= navigasi =======================\n  function show(view) {\n    if ((view === \"menu\" || view === \"set\") && state.role !== \"admin\") return;\n    for (const v of [\"dash\", \"kasir\", \"rekap\", \"menu\", \"set\"]) $(\"v-\" + v).hidden = v !== view;\n    document.querySelectorAll(\".nav button\").forEach((b) => {\n      if (b.dataset.view === view) b.setAttribute(\"aria-current\", \"page\"); else b.removeAttribute(\"aria-current\");\n    });\n    if (view === \"dash\") refreshDash();\n    if (view === \"rekap\") loadRekap();\n    if (view === \"menu\") loadMenuAdmin();\n    if (view === \"set\") fillSettings();\n    if (view === \"kasir\") setTimeout(() => $(\"q\").focus(), 50);\n    window.scrollTo(0, 0);\n  }\n\n  function applySettings() {\n    const s = state.settings;\n    $(\"brand-name\").textContent = s.nama;\n  }\n\n  // ======================= dashboard =======================\n  async function refreshDash() {\n    try { renderDash(await api(\"dashboard\")); } catch (e) { if (e.code !== \"SESSION\") toast(e.message, true); }\n  }\n\n  function renderDash(d) {\n    const h = new Date().getHours();\n    $(\"greet-hello\").textContent = h < 11 ? \"Selamat pagi\" : h < 15 ? \"Selamat siang\" : h < 18 ? \"Selamat sore\" : \"Selamat malam\";\n    $(\"greet-date\").textContent = new Date().toLocaleDateString(\"id-ID\", { weekday: \"long\", day: \"numeric\", month: \"long\", year: \"numeric\" });\n    const t = d.todayRow, y = d.yestRow;\n    $(\"d-rev\").textContent = rp(t.pendapatan);\n    $(\"d-yest\").textContent = \"Kemarin \" + rp(y.pendapatan);\n    const delta = $(\"d-delta\");\n    if (y.pendapatan > 0) {\n      const pct = Math.round(((t.pendapatan - y.pendapatan) / y.pendapatan) * 100);\n      delta.textContent = (pct >= 0 ? \"+\" : \"\") + pct + \"%\";\n      delta.className = \"badge \" + (pct >= 0 ? \"up\" : \"down\");\n    } else { delta.textContent = \"hari ini\"; delta.className = \"badge\"; }\n    $(\"d-count\").textContent = fmt.format(t.transaksi);\n    $(\"d-avg\").textContent = \"Rata-rata \" + rp(t.transaksi ? t.pendapatan / t.transaksi : 0) + \" per nota\";\n    $(\"d-avg-badge\").textContent = y.transaksi ? `kemarin ${y.transaksi}` : \"nota\";\n    $(\"d-week\").textContent = rp(d.week.pendapatan);\n    $(\"d-week-n\").textContent = fmt.format(d.week.transaksi) + \" nota\";\n    barChart($(\"chart-days\"), d.days);\n    donut(d.metode);\n    $(\"d-top\").replaceChildren(...(d.top.length ? d.top.map((it, i) => el(\"div\", { class: \"li\" },\n      el(\"span\", { class: \"n\", text: String(i + 1) }),\n      el(\"div\", {}, el(\"b\", { text: it.nama }), el(\"small\", { text: `${it.satuan} · ${it.kat} · ${fmt.format(it.qty)} terjual` })),\n      el(\"span\", { class: \"v num\", text: rp(it.pendapatan) }))) : [el(\"p\", { class: \"empty\", text: \"Belum ada penjualan minggu ini.\" })]));\n    $(\"d-recent\").replaceChildren(...(d.recent.length ? d.recent.map((r) => el(\"div\", { class: \"li\", style: \"cursor:pointer\", \"data-reprint\": r.nota, title: \"Cetak ulang \" + r.nota },\n      el(\"span\", { class: \"n\", text: (r.pasien || \"?\").trim().charAt(0).toUpperCase() || \"?\" }),\n      el(\"div\", {}, el(\"b\", { text: r.pasien }), el(\"small\", { text: `${r.nota} · ${fmtDT(r.waktu)} · ${r.metode || \"Tunai\"}` })),\n      el(\"span\", { class: \"v num\", text: rp(r.total) }))) : [el(\"p\", { class: \"empty\", text: \"Belum ada nota.\" })]));\n  }\n\n  /** Grafik batang berkelompok: tindakan (hijau) dan obat (periwinkle) per hari, dengan tooltip. */\n  function barChart(box, days) {\n    const W = 760, H = 300, L = 46, R = 8, T = 18, B = 32;\n    const max = Math.max(1, ...days.map((d) => Math.max(d.tindakan, d.obat)));\n    // Batas atas sumbu: angka bulat terdekat di atas nilai tertinggi, yang seperempatnya juga bulat.\n    const mag = Math.pow(10, Math.floor(Math.log10(max)));\n    const nice = [1, 1.2, 1.6, 2, 2.4, 3, 4, 5, 6, 8, 10].map((m) => m * mag).find((v) => v >= max);\n    const ticks = [0, nice / 4, nice / 2, (nice * 3) / 4, nice];\n    const y = (v) => T + (H - T - B) * (1 - v / nice);\n    const cw = (W - L - R) / days.length;\n    const bw = Math.min(16, (cw - 10) / 2);\n    const svg = sv(\"svg\", { viewBox: `0 0 ${W} ${H}`, role: \"img\", \"aria-label\": \"Pendapatan per hari, tindakan dan obat\" });\n    const defs = sv(\"defs\", {}, sv(\"pattern\", { id: \"hatch\", width: 6, height: 6, patternUnits: \"userSpaceOnUse\", patternTransform: \"rotate(45)\" },\n      sv(\"rect\", { width: 6, height: 6, fill: \"#f1f1f3\" }), sv(\"line\", { x1: 0, y1: 0, x2: 0, y2: 6, stroke: \"#d4d5da\", \"stroke-width\": 2.5 })));\n    svg.append(defs);\n    const axis = sv(\"g\", { class: \"axis\" });\n    ticks.forEach((v) => { axis.append(sv(\"line\", { x1: L, x2: W - R, y1: y(v), y2: y(v) }), sv(\"text\", { x: L - 8, y: y(v) + 4, \"text-anchor\": \"end\" }, shortRp(v))); });\n    svg.append(axis);\n    const today = ymd(new Date());\n    const barPath = (x, v) => {\n      const top = y(v), base = y(0), h = Math.max(0, base - top), r = Math.min(4, h);\n      return h <= 0 ? \"\" : `M${x},${base} V${top + r} Q${x},${top} ${x + r},${top} H${x + bw - r} Q${x + bw},${top} ${x + bw},${top + r} V${base} Z`;\n    };\n    days.forEach((d, i) => {\n      const cx = L + cw * i + cw / 2;\n      const g = sv(\"g\");\n      if (d.tindakan + d.obat === 0) g.append(sv(\"rect\", { x: cx - bw - 1, y: y(nice * 0.06), width: bw * 2 + 2, height: y(0) - y(nice * 0.06), rx: 4, fill: \"url(#hatch)\" }));\n      const p1 = barPath(cx - bw - 1, d.tindakan), p2 = barPath(cx + 1, d.obat);\n      if (p1) g.append(sv(\"path\", { d: p1, fill: \"#5fa516\" }));\n      if (p2) g.append(sv(\"path\", { d: p2, fill: \"#6e78ff\" }));\n      const lbl = new Date(d.tanggal + \"T12:00:00\");\n      g.append(sv(\"text\", { x: cx, y: H - 10, \"text-anchor\": \"middle\", class: \"xl\", \"font-weight\": d.tanggal === today ? 700 : null }, i % 2 === days.length % 2 || days.length <= 8 || d.tanggal === today ? String(lbl.getDate()) : \"\"));\n      g.append(sv(\"rect\", { class: \"hit\", x: L + cw * i, y: T, width: cw, height: H - T - B + 20, \"data-i\": i }));\n      svg.append(g);\n    });\n    const tip = el(\"div\", { class: \"tip\", hidden: true });\n    box.replaceChildren(svg, tip);\n    const showTip = (i) => {\n      const d = days[i];\n      tip.replaceChildren(el(\"small\", { text: fmtDay(d.tanggal) }), el(\"b\", { class: \"num\", text: rp(d.pendapatan) }),\n        el(\"div\", { class: \"r\" }, el(\"span\", { text: \"Tindakan\" }), el(\"span\", { class: \"num\", text: rp(d.tindakan) })),\n        el(\"div\", { class: \"r\" }, el(\"span\", { text: \"Obat\" }), el(\"span\", { class: \"num\", text: rp(d.obat) })),\n        el(\"div\", { class: \"r\" }, el(\"span\", { text: \"Nota\" }), el(\"span\", { class: \"num\", text: String(d.transaksi) })));\n      const rect = box.getBoundingClientRect();\n      const px = ((L + cw * i + cw / 2) / W) * rect.width;\n      const py = (y(Math.max(d.tindakan, d.obat, nice * 0.06)) / H) * rect.height - 10;\n      tip.style.left = Math.min(Math.max(px, 90), rect.width - 90) + \"px\";\n      tip.style.top = Math.max(py, 70) + \"px\";\n      tip.hidden = false;\n    };\n    svg.addEventListener(\"pointermove\", (e) => { if (e.target.dataset && e.target.dataset.i) showTip(+e.target.dataset.i); });\n    svg.addEventListener(\"pointerleave\", () => { tip.hidden = true; });\n  }\n\n  function donut(m) {\n    const order = [\"Tunai\", \"QRIS\", \"Transfer\", \"Debit\"];\n    const total = order.reduce((s, k) => s + (m[k] || 0), 0);\n    const lead = order.slice().sort((a, b) => (m[b] || 0) - (m[a] || 0))[0];\n    const share = total ? (m[lead] || 0) / total : 0;\n    const R = 80, C = 2 * Math.PI * R;\n    const svg = sv(\"svg\", { viewBox: \"0 0 200 200\", width: 190, height: 190, role: \"img\", \"aria-label\": `${lead} ${Math.round(share * 100)} persen` },\n      sv(\"defs\", {}, sv(\"pattern\", { id: \"hatch2\", width: 6, height: 6, patternUnits: \"userSpaceOnUse\", patternTransform: \"rotate(45)\" },\n        sv(\"rect\", { width: 6, height: 6, fill: \"#f1f1f3\" }), sv(\"line\", { x1: 0, y1: 0, x2: 0, y2: 6, stroke: \"#d4d5da\", \"stroke-width\": 2.5 }))),\n      sv(\"circle\", { cx: 100, cy: 100, r: R, fill: \"none\", stroke: \"url(#hatch2)\", \"stroke-width\": 26 }),\n      total ? sv(\"circle\", { cx: 100, cy: 100, r: R, fill: \"none\", stroke: \"#6e78ff\", \"stroke-width\": 26, \"stroke-dasharray\": `${C * share} ${C}`, transform: \"rotate(-90 100 100)\", \"stroke-linecap\": share < 1 ? \"round\" : \"butt\" }) : null);\n    $(\"donut\").replaceChildren(svg, el(\"div\", { class: \"c\" }, el(\"b\", { class: \"num\", text: total ? Math.round(share * 100) + \"%\" : \"–\" }), el(\"small\", { text: total ? lead : \"belum ada\" })));\n    $(\"mlist\").replaceChildren(...order.map((k) => el(\"div\", { class: \"mrow\" }, el(\"span\", { text: k }),\n      el(\"span\", { class: \"bar\" }, el(\"i\", { style: `width:${total ? ((m[k] || 0) / total) * 100 : 0}%` })),\n      el(\"span\", { class: \"num\", text: rp(m[k] || 0) }))));\n  }\n\n  // ======================= kasir =======================\n  function groups() {\n    const q = $(\"q\").value.trim().toLowerCase();\n    const map = new Map();\n    for (const m of state.menu) {\n      if (state.cat !== \"Semua\" && m.kat !== state.cat) continue;\n      if (q && !(m.nama + \" \" + m.satuan).toLowerCase().includes(q)) continue;\n      const k = m.kat + \"|\" + m.nama;\n      if (!map.has(k)) map.set(k, { nama: m.nama, kat: m.kat, items: [] });\n      map.get(k).items.push(m);\n    }\n    return [...map.values()].sort((a, b) => (a.kat === b.kat ? 0 : a.kat === \"Tindakan\" ? -1 : 1));\n  }\n  const qtyOf = (key) => { const c = state.cart.find((x) => x.key === key); return c ? c.qty : 0; };\n\n  function renderCatalog() {\n    const gs = groups();\n    const box = $(\"catalog\");\n    if (!gs.length) { box.replaceChildren(el(\"p\", { class: \"empty\", text: state.menu.length ? \"Tidak ada yang cocok. Tambahkan sebagai item lain di bawah.\" : \"Daftar obat dan tindakan masih kosong.\" })); return; }\n    box.replaceChildren(...gs.map((g) => el(\"div\", { class: \"grp\" + (g.items.some((m) => qtyOf(\"m:\" + m.id)) ? \" has\" : \"\") },\n      el(\"div\", { class: \"grp-h\" }, el(\"b\", { text: g.nama }), el(\"span\", { class: \"tag\" + (g.kat === \"Tindakan\" ? \" t\" : \"\"), text: g.kat })),\n      el(\"div\", { class: \"vars\" }, g.items.map((m) => {\n        const q = qtyOf(\"m:\" + m.id);\n        return el(\"button\", { type: \"button\", class: \"var\" + (q ? \" on\" : \"\"), \"data-add\": m.id, \"aria-label\": `Tambah ${m.nama} ${m.satuan} ${rp(m.harga)}` },\n          el(\"span\", { text: m.satuan }), el(\"span\", { class: \"num\", text: rp(m.harga) }), q ? el(\"span\", { class: \"q\", text: String(q) }) : null);\n      })))));\n  }\n\n  function totals() {\n    const subtotal = state.cart.reduce((s, c) => s + c.harga * c.qty, 0);\n    const diskon = Math.min(intOf($(\"diskon\").value), subtotal);\n    const total = subtotal - diskon;\n    const typed = intOf($(\"dibayar\").value);\n    const dibayar = state.metode === \"Tunai\" ? (typed || total) : total;\n    return { subtotal, diskon, total, typed, dibayar, kembalian: Math.max(0, dibayar - total) };\n  }\n\n  function renderCart() {\n    const ul = $(\"lines\");\n    if (!state.cart.length) ul.replaceChildren(el(\"li\", { class: \"empty\", text: \"Belum ada item. Pilih dari daftar obat dan tindakan.\" }));\n    else ul.replaceChildren(...state.cart.map((c) => el(\"li\", { class: \"line\" },\n      el(\"div\", {}, el(\"b\", { text: c.nama }), el(\"small\", { text: `${c.satuan} · ${rp(c.harga)}` })),\n      el(\"div\", { class: \"step\" },\n        el(\"button\", { type: \"button\", \"data-dec\": c.key, \"aria-label\": \"Kurangi \" + c.nama, text: \"−\" }),\n        el(\"input\", { class: \"num\", value: String(c.qty), inputMode: \"numeric\", \"data-qty\": c.key, \"aria-label\": \"Jumlah \" + c.nama }),\n        el(\"button\", { type: \"button\", \"data-inc\": c.key, \"aria-label\": \"Tambah \" + c.nama, text: \"+\" })),\n      el(\"span\", { class: \"s num\", text: rp(c.harga * c.qty) }),\n      el(\"button\", { type: \"button\", class: \"x\", \"data-del\": c.key, \"aria-label\": \"Hapus \" + c.nama, text: \"×\" }))));\n    renderTotals();\n  }\n\n  function renderTotals() {\n    const t = totals();\n    const n = state.cart.reduce((s, c) => s + c.qty, 0);\n    $(\"subtotal\").textContent = rp(t.subtotal);\n    $(\"total\").textContent = rp(t.total);\n    $(\"cart-count\").textContent = n + \" item\";\n    $(\"mbar-n\").textContent = n + \" item\";\n    $(\"mbar-total\").textContent = rp(t.total);\n    $(\"cash\").hidden = state.metode !== \"Tunai\";\n    const short = state.metode === \"Tunai\" && t.typed > 0 && t.typed < t.total;\n    $(\"change\").className = \"change\" + (short ? \" bad\" : \"\");\n    $(\"change\").firstChild.textContent = short ? \"Kurang\" : \"Kembalian\";\n    $(\"kembalian\").textContent = short ? rp(t.total - t.typed) : rp(t.kembalian);\n    const opts = [];\n    if (t.total > 0) {\n      opts.push(t.total);\n      for (const s of [50000, 100000]) { const up = Math.ceil(t.total / s) * s; if (up > t.total && !opts.includes(up)) opts.push(up); }\n      for (const v of [100000, 200000, 500000, 1000000]) if (v > t.total && !opts.includes(v) && opts.length < 5) opts.push(v);\n    }\n    $(\"quick\").replaceChildren(...opts.slice(0, 5).map((v, i) => el(\"button\", { type: \"button\", \"data-cash\": String(v), text: i === 0 ? \"Uang pas\" : rp(v) })));\n    $(\"wa-btn\").textContent = waNumber() ? \"Kirim ke WA\" : \"Salin untuk WA\";\n  }\n\n  function changed() {\n    $(\"cart-msg\").textContent = \"\";\n    renderCart();\n    renderCatalog();\n  }\n  function addMenu(id) {\n    const m = state.menu.find((x) => x.id === id);\n    if (!m) return;\n    const key = \"m:\" + m.id;\n    const c = state.cart.find((x) => x.key === key);\n    if (c) c.qty = Math.min(999, c.qty + 1);\n    else state.cart.push({ key, id: m.id, nama: m.nama, satuan: m.satuan, kat: m.kat, harga: m.harga, qty: 1 });\n    changed();\n  }\n  function setQty(key, q) {\n    const c = state.cart.find((x) => x.key === key);\n    if (!c) return;\n    if (q <= 0) state.cart = state.cart.filter((x) => x.key !== key); else c.qty = Math.min(999, q);\n    changed();\n  }\n  function addCustom() {\n    const nama = $(\"c-nama\").value.trim(), harga = intOf($(\"c-harga\").value);\n    if (!nama) { toast(\"Isi nama item lain\", true); return $(\"c-nama\").focus(); }\n    if (harga <= 0) { toast(\"Isi harga item lain\", true); return $(\"c-harga\").focus(); }\n    state.cart.push({ key: \"c:\" + Date.now(), nama, satuan: \"item lain\", kat: $(\"c-kat\").value, harga, qty: 1 });\n    $(\"c-nama\").value = \"\"; $(\"c-harga\").value = \"\";\n    changed();\n  }\n  function setMetode(m) {\n    state.metode = m;\n    document.querySelectorAll(\"#metode button\").forEach((b) => b.setAttribute(\"aria-pressed\", String(b.dataset.metode === m)));\n    renderTotals();\n  }\n  function resetCart(ask) {\n    if (ask && state.cart.length && !confirm(\"Kosongkan kwitansi? Item yang belum disimpan akan hilang.\")) return;\n    state.cart = [];\n    [\"p-nama\", \"p-hp\", \"p-catatan\", \"diskon\", \"dibayar\"].forEach((id) => { $(id).value = \"\"; });\n    state.ref = newRef();\n    setMetode(\"Tunai\");\n    changed();\n  }\n\n  function payload() {\n    const t = totals();\n    return {\n      ref: state.ref,\n      pasien: $(\"p-nama\").value.trim(), hp: $(\"p-hp\").value.trim(), catatan: $(\"p-catatan\").value.trim(),\n      items: state.cart.map((c) => (c.id ? { id: c.id, qty: c.qty } : { nama: c.nama, harga: c.harga, kat: c.kat, qty: c.qty })),\n      diskon: t.diskon, metode: state.metode, dibayar: state.metode === \"Tunai\" ? t.typed : 0,\n    };\n  }\n\n  async function save(andPrint) {\n    if (state.saving) return;\n    if (!state.cart.length) { toast(\"Pilih minimal satu item dulu.\", true); return; }\n    const t = totals();\n    if (state.metode === \"Tunai\" && t.typed > 0 && t.typed < t.total) { toast(`Uang diterima kurang ${rp(t.total - t.typed)}.`, true); return; }\n    // Tab struk dibuka sekarang (masih dalam klik) supaya tidak diblokir sebagai popup.\n    const win = andPrint && state.settings.printMode === \"tab\" ? window.open(\"\", \"_blank\") : null;\n    if (win) win.document.write(\"<p style='font:16px system-ui;padding:24px'>Menyiapkan kwitansi…</p>\");\n    const p = payload();\n    state.saving = true;\n    document.querySelectorAll(\"[data-act=save],[data-act=save-print]\").forEach((b) => { b.disabled = true; });\n    $(\"cart-msg\").className = \"msg\"; $(\"cart-msg\").textContent = \"Menyimpan ke spreadsheet…\";\n    try {\n      const tx = await api(\"saveTx\", p);\n      $(\"cart-msg\").className = \"msg ok\";\n      $(\"cart-msg\").textContent = `Tersimpan sebagai ${tx.nota}${tx.duplicate ? \" (sudah tersimpan sebelumnya)\" : \"\"}.`;\n      toast(`Nota ${tx.nota} tersimpan · ${rp(tx.total)}`);\n      if (andPrint) await printNota(tx, win);\n      resetCart(false);\n      $(\"cart-msg\").className = \"msg ok\";\n      $(\"cart-msg\").textContent = `Nota terakhir: ${tx.nota} · ${rp(tx.total)}`;\n    } catch (e) {\n      if (win) win.close();\n      $(\"cart-msg\").className = \"msg err\";\n      if (e.code === \"NETWORK\") {\n        // Simpan di antrean; dikirim ulang dengan ref yang sama, jadi tidak akan tercatat dua kali.\n        state.pending.push({ p, at: Date.now(), label: (p.pasien || \"Pasien Umum\") + \" · \" + rp(t.total) });\n        store.set(\"mm_pending\", state.pending);\n        resetCart(false);\n        $(\"cart-msg\").className = \"msg err\";\n        $(\"cart-msg\").textContent = \"Internet putus. Nota disimpan sementara dan dikirim otomatis saat tersambung.\";\n        syncChip();\n      } else {\n        $(\"cart-msg\").textContent = e.message;\n        if (e.code === \"STALE_MENU\") reloadMenu();\n      }\n    } finally {\n      state.saving = false;\n      document.querySelectorAll(\"[data-act=save],[data-act=save-print]\").forEach((b) => { b.disabled = false; });\n    }\n  }\n\n  async function flushPending() {\n    if (!state.pending.length || !state.token) return syncChip();\n    syncChip(\"wait\");\n    while (state.pending.length) {\n      try {\n        const tx = await api(\"saveTx\", state.pending[0].p);\n        state.pending.shift();\n        store.set(\"mm_pending\", state.pending);\n        toast(`Nota tertunda tersimpan: ${tx.nota}`);\n      } catch (e) {\n        if (e.code === \"NETWORK\" || e.code === \"SESSION\") break;\n        // Data tidak bisa disimpan (misalnya item sudah dihapus dari menu): beri tahu, jangan diam-diam hilang.\n        toast(`Nota tertunda gagal: ${e.message}`, true);\n        state.pending[0].error = e.message;\n        break;\n      }\n    }\n    syncChip();\n  }\n  function syncChip(forced) {\n    const chip = $(\"sync\"), n = state.pending.length;\n    const st = forced || (n ? \"wait\" : \"ok\");\n    chip.className = \"chip\" + (st === \"ok\" ? \"\" : \" \" + st);\n    $(\"sync-text\").textContent = st === \"wait\" ? (n ? `${n} nota menunggu` : \"Menyimpan…\") : \"Tersambung\";\n  }\n  window.addEventListener(\"online\", flushPending);\n  setInterval(flushPending, 60000);\n\n  async function reloadMenu() {\n    try { state.menu = await api(\"menu\"); renderCatalog(); } catch (e) { /* abaikan */ }\n  }\n\n  // ======================= cetak & WA =======================\n  async function printNota(txOrNota, win) {\n    const nota = typeof txOrNota === \"string\" ? txOrNota : txOrNota.nota;\n    if (state.settings.printMode === \"direct\" && typeof txOrNota !== \"string\") {\n      $(\"print-area\").replaceChildren(receiptNode(txOrNota));\n      window.print();\n      return;\n    }\n    try {\n      const { url } = await api(\"printLink\", { nota });\n      if (win && !win.closed) win.location.href = url;\n      else if (!window.open(url, \"_blank\")) toast(\"Browser memblokir tab baru. Izinkan popup untuk situs ini, lalu cetak dari Rekap.\", true);\n    } catch (e) {\n      if (win) win.close();\n      toast(e.message, true);\n    }\n  }\n\n  function receiptNode(tx) {\n    const s = state.settings;\n    const kv = (k, v, b) => el(\"div\", { style: \"display:flex;justify-content:space-between;gap:8px\" }, el(\"span\", { text: k }), b ? el(\"b\", { text: v }) : el(\"span\", { text: v }));\n    const width = s.paper === \"58\" ? \"54mm\" : s.paper === \"80\" ? \"74mm\" : \"150mm\";\n    return el(\"div\", { style: `width:${width};margin:0 auto;font:12.5px/1.45 Arial,sans-serif;color:#000` },\n      el(\"div\", { style: \"text-align:center;border-bottom:1px dashed #000;padding-bottom:8px;margin-bottom:8px\" }, el(\"b\", { style: \"font-size:16px;display:block\", text: s.nama }), s.alamat ? el(\"div\", { text: s.alamat }) : null, s.kontak ? el(\"div\", { text: \"Telp/WA \" + s.kontak }) : null),\n      kv(\"No. nota\", tx.nota, true), kv(\"Tanggal\", new Date(tx.waktu).toLocaleString(\"id-ID\")), kv(\"Pasien\", tx.pasien, true),\n      el(\"div\", { style: \"margin:8px 0;border-top:1px dotted #999\" }, (tx.items || []).length\n        ? tx.items.map((i) => el(\"div\", { style: \"display:flex;justify-content:space-between;border-bottom:1px dotted #999;padding:4px 0\" }, el(\"span\", {}, i.nama, el(\"br\"), el(\"small\", { text: `${i.satuan} · ${i.qty} × ${rp(i.harga)}` })), el(\"span\", { text: rp(i.harga * i.qty) })))\n        : el(\"div\", { style: \"padding:4px 0\", text: tx.itemText || \"\" })),\n      tx.diskon ? kv(\"Diskon\", \"−\" + rp(tx.diskon)) : null,\n      el(\"div\", { style: \"display:flex;justify-content:space-between;font-weight:800;font-size:15px;border-top:1.5px solid #000;padding-top:6px\" }, el(\"span\", { text: \"TOTAL\" }), el(\"span\", { text: rp(tx.total) })),\n      kv(\"Bayar\", tx.metode + (tx.metode === \"Tunai\" ? \" \" + rp(tx.dibayar) : \"\")),\n      tx.metode === \"Tunai\" && tx.kembalian ? kv(\"Kembalian\", rp(tx.kembalian)) : null,\n      s.footer ? el(\"div\", { style: \"text-align:center;font-size:11px;margin-top:12px;border-top:1px dashed #000;padding-top:8px\", text: s.footer }) : null);\n  }\n\n  function waNumber() {\n    let d = $(\"p-hp\").value.replace(/[^\\d+]/g, \"\").replace(/^\\+/, \"\");\n    if (d.startsWith(\"0\")) d = \"62\" + d.slice(1);\n    return /^628\\d{7,12}$/.test(d) ? d : \"\";\n  }\n  async function sendWa() {\n    if (!state.cart.length) return toast(\"Belum ada item.\", true);\n    const t = totals();\n    const lines = [`*${state.settings.nama}*`, `Pasien: ${$(\"p-nama\").value.trim() || \"Pasien Umum\"}`, `Tanggal: ${new Date().toLocaleString(\"id-ID\")}`, \"------------------------\"];\n    state.cart.forEach((c) => lines.push(`• ${c.nama} (${c.satuan}) x${c.qty} = ${rp(c.harga * c.qty)}`));\n    lines.push(\"------------------------\");\n    if (t.diskon) lines.push(`Diskon: -${rp(t.diskon)}`);\n    lines.push(`*TOTAL: ${rp(t.total)}*`);\n    if ($(\"p-catatan\").value.trim()) lines.push(`Catatan: ${$(\"p-catatan\").value.trim()}`);\n    lines.push(state.settings.footer || \"Terima kasih.\");\n    const text = lines.join(\"\\n\");\n    const num = waNumber();\n    if (num) { window.open(\"https://wa.me/\" + num + \"?text=\" + encodeURIComponent(text), \"_blank\"); return; }\n    let ok = false;\n    try { await navigator.clipboard.writeText(text); ok = true; } catch (e) {\n      const ta = el(\"textarea\", { value: text, style: \"position:fixed;opacity:0\" });\n      document.body.append(ta); ta.select();\n      try { ok = document.execCommand(\"copy\"); } catch (x) { ok = false; }\n      ta.remove();\n    }\n    toast(ok ? \"Teks kwitansi disalin. Tempel di WhatsApp.\" : \"Gagal menyalin teks.\", !ok);\n  }\n\n  // ======================= rekap =======================\n  function quickRange(kind) {\n    const now = new Date();\n    if (kind === \"today\") return [ymd(now), ymd(now)];\n    if (kind === \"7\") return [ymd(new Date(now.getTime() - 6 * 86400000)), ymd(now)];\n    if (kind === \"month\") return [ymd(new Date(now.getFullYear(), now.getMonth(), 1)), ymd(now)];\n    const a = new Date(now.getFullYear(), now.getMonth() - 1, 1), b = new Date(now.getFullYear(), now.getMonth(), 0);\n    return [ymd(a), ymd(b)];\n  }\n  function setQuick(kind) {\n    state.rquick = kind;\n    document.querySelectorAll(\"[data-quick]\").forEach((b) => b.setAttribute(\"aria-pressed\", String(b.dataset.quick === kind)));\n    const [f, t] = quickRange(kind);\n    $(\"r-from\").value = f; $(\"r-to\").value = t;\n  }\n\n  let rekapSeq = 0;\n  async function loadRekap() {\n    if (!$(\"r-from\").value) setQuick(state.rquick);\n    const from = $(\"r-from\").value, to = $(\"r-to\").value;\n    const seq = ++rekapSeq;\n    $(\"v-rekap\").classList.add(\"loading\");\n    try {\n      const [rep, list] = await Promise.all([api(\"report\", { from, to }), api(\"list\", { from, to, q: $(\"r-q\").value })]);\n      if (seq !== rekapSeq) return;\n      state.rdata = rep; state.ldata = list;\n      $(\"r-range-text\").textContent = from === to ? fmtDay(from) : `${fmtDay(from)} sampai ${fmtDay(to)}`;\n      $(\"r-rev\").textContent = rp(rep.pendapatan);\n      $(\"r-n\").textContent = fmt.format(rep.transaksi);\n      $(\"r-tind\").textContent = rp(rep.tindakan);\n      $(\"r-obat\").textContent = rp(rep.obat);\n      $(\"r-disc\").textContent = rp(rep.diskon);\n      renderRekapTable();\n    } catch (e) {\n      if (e.code !== \"SESSION\") toast(e.message, true);\n    } finally {\n      if (seq === rekapSeq) $(\"v-rekap\").classList.remove(\"loading\");\n    }\n  }\n\n  function table(head, rows, foot) {\n    return el(\"table\", {},\n      el(\"thead\", {}, el(\"tr\", {}, head.map((h) => el(\"th\", { class: h.r ? \"r\" : null, text: h.t })))),\n      el(\"tbody\", {}, rows.length ? rows : [el(\"tr\", {}, el(\"td\", { colspan: String(head.length), class: \"empty\", text: \"Tidak ada data pada rentang ini.\" }))]),\n      foot ? el(\"tfoot\", {}, foot) : null);\n  }\n\n  function renderRekapTable() {\n    const box = $(\"r-table\"), rep = state.rdata, list = state.ldata;\n    $(\"r-q-wrap\").hidden = state.rtab !== \"nota\";\n    if (!rep) return;\n    if (state.rtab === \"harian\") {\n      const days = rep.days.slice().reverse();\n      box.replaceChildren(table(\n        [{ t: \"Tanggal\" }, { t: \"Nota\", r: 1 }, { t: \"Tindakan\", r: 1 }, { t: \"Obat\", r: 1 }, { t: \"Diskon\", r: 1 }, { t: \"Pendapatan\", r: 1 }],\n        days.map((d) => el(\"tr\", {}, el(\"td\", { class: \"nw\", text: fmtDay(d.tanggal) }), el(\"td\", { class: \"r num\", text: fmt.format(d.transaksi) }),\n          el(\"td\", { class: \"r num\", text: rp(d.tindakan) }), el(\"td\", { class: \"r num\", text: rp(d.obat) }), el(\"td\", { class: \"r num\", text: rp(d.diskon) }),\n          el(\"td\", { class: \"r num\" }, el(\"b\", { text: rp(d.pendapatan) })))),\n        el(\"tr\", {}, el(\"td\", { text: \"Total\" }), el(\"td\", { class: \"r num\", text: fmt.format(rep.transaksi) }), el(\"td\", { class: \"r num\", text: rp(rep.tindakan) }),\n          el(\"td\", { class: \"r num\", text: rp(rep.obat) }), el(\"td\", { class: \"r num\", text: rp(rep.diskon) }), el(\"td\", { class: \"r num\", text: rp(rep.pendapatan) }))));\n    } else if (state.rtab === \"item\") {\n      box.replaceChildren(table(\n        [{ t: \"Item\" }, { t: \"Varian\" }, { t: \"Jenis\" }, { t: \"Terjual\", r: 1 }, { t: \"Pendapatan\", r: 1 }],\n        rep.items.map((it) => el(\"tr\", {}, el(\"td\", {}, el(\"b\", { text: it.nama })), el(\"td\", { text: it.satuan }),\n          el(\"td\", {}, el(\"span\", { class: \"pill \" + (it.kat === \"Tindakan\" ? \"t\" : \"o\"), text: it.kat })),\n          el(\"td\", { class: \"r num\", text: fmt.format(it.qty) }), el(\"td\", { class: \"r num\", text: rp(it.pendapatan) })))));\n    } else {\n      box.replaceChildren(table(\n        [{ t: \"Nota\" }, { t: \"Waktu\" }, { t: \"Pasien\" }, { t: \"Item\" }, { t: \"Bayar\" }, { t: \"Total\", r: 1 }, { t: \"\" }],\n        list.rows.map((r) => el(\"tr\", {}, el(\"td\", { class: \"nw\" }, el(\"b\", { class: \"num\", text: r.nota })), el(\"td\", { class: \"nw num\", text: fmtDT(r.waktu) }),\n          el(\"td\", {}, r.pasien, r.hp ? el(\"div\", { class: \"hint\", text: r.hp }) : null), el(\"td\", {}, el(\"div\", { class: \"it\", text: r.item })),\n          el(\"td\", { text: r.metode || \"Tunai\" }), el(\"td\", { class: \"r num\" }, el(\"b\", { text: rp(r.total) })),\n          el(\"td\", {}, el(\"button\", { type: \"button\", class: \"btn btn-o btn-s\", \"data-reprint\": r.nota, text: \"Cetak\" })))),\n        list.truncated ? el(\"tr\", {}, el(\"td\", { colspan: \"7\", class: \"hint\", text: \"Menampilkan 1.000 nota terbaru. Persempit rentang tanggal untuk melihat sisanya.\" })) : null));\n    }\n  }\n\n  function exportCsv() {\n    const rep = state.rdata, list = state.ldata;\n    if (!rep) return;\n    const cell = (v) => { let s = String(v == null ? \"\" : v); if (/^[=+\\-@]/.test(s)) s = \"'\" + s; return '\"' + s.replace(/\"/g, '\"\"') + '\"'; };\n    let head, rows;\n    if (state.rtab === \"harian\") { head = [\"Tanggal\", \"Nota\", \"Tindakan\", \"Obat\", \"Diskon\", \"Pendapatan\"]; rows = rep.days.map((d) => [d.tanggal, d.transaksi, d.tindakan, d.obat, d.diskon, d.pendapatan]); }\n    else if (state.rtab === \"item\") { head = [\"Item\", \"Varian\", \"Jenis\", \"Terjual\", \"Pendapatan\"]; rows = rep.items.map((i) => [i.nama, i.satuan, i.kat, i.qty, i.pendapatan]); }\n    else { head = [\"Nota\", \"Waktu\", \"Pasien\", \"No RM/HP\", \"Item\", \"Subtotal\", \"Diskon\", \"Total\", \"Metode\", \"Dibayar\", \"Kembalian\", \"Catatan\", \"Petugas\"]; rows = list.rows.map((r) => [r.nota, new Date(r.waktu).toLocaleString(\"id-ID\"), r.pasien, r.hp, r.item, r.subtotal, r.diskon, r.total, r.metode, r.dibayar, r.kembalian, r.catatan, r.petugas]); }\n    const csv = \"\\ufeff\" + [head].concat(rows).map((r) => r.map(cell).join(\",\")).join(\"\\r\\n\");\n    const a = el(\"a\", { href: URL.createObjectURL(new Blob([csv], { type: \"text/csv;charset=utf-8\" })), download: `rekap-${state.rtab}-${rep.from}_${rep.to}.csv` });\n    document.body.append(a); a.click(); a.remove();\n  }\n\n  // ======================= menu (admin) =======================\n  let menuAll = [];\n  async function loadMenuAdmin() {\n    try { menuAll = await api(\"menu\"); renderMenuAdmin(); } catch (e) { if (e.code !== \"SESSION\") toast(e.message, true); }\n  }\n  function renderMenuAdmin() {\n    const q = $(\"m-q\").value.trim().toLowerCase();\n    const rows = menuAll.filter((m) => !q || (m.nama + \" \" + m.satuan + \" \" + m.kat).toLowerCase().includes(q));\n    $(\"m-count\").textContent = `${rows.length} dari ${menuAll.length} item`;\n    $(\"m-table\").replaceChildren(table(\n      [{ t: \"Nama\" }, { t: \"Varian\" }, { t: \"Jenis\" }, { t: \"Harga\", r: 1 }, { t: \"\" }],\n      rows.map((m) => el(\"tr\", {}, el(\"td\", {}, el(\"b\", { text: m.nama })), el(\"td\", { text: m.satuan }),\n        el(\"td\", {}, el(\"span\", { class: \"pill \" + (m.kat === \"Tindakan\" ? \"t\" : \"o\"), text: m.kat })),\n        el(\"td\", { class: \"r num\", text: rp(m.harga) }),\n        el(\"td\", { class: \"nw\" }, el(\"button\", { type: \"button\", class: \"btn btn-o btn-s\", \"data-medit\": m.id, text: \"Ubah\" }), \" \",\n          el(\"button\", { type: \"button\", class: \"btn btn-red btn-s\", \"data-mdel\": m.id, text: \"Hapus\" }))))));\n  }\n  function clearMenuForm() {\n    [\"m-id\", \"m-nama\", \"m-satuan\", \"m-harga\"].forEach((id) => { $(id).value = \"\"; });\n    $(\"m-kat\").value = \"Obat\"; $(\"m-title\").textContent = \"Tambah item\"; $(\"m-submit\").textContent = \"Tambah\"; $(\"m-cancel\").hidden = true;\n  }\n  $(\"m-form\").addEventListener(\"submit\", async (ev) => {\n    ev.preventDefault();\n    const btn = $(\"m-submit\");\n    btn.disabled = true;\n    try {\n      menuAll = await api(\"saveMenuItem\", { id: $(\"m-id\").value || null, nama: $(\"m-nama\").value, satuan: $(\"m-satuan\").value, kat: $(\"m-kat\").value, harga: intOf($(\"m-harga\").value) });\n      toast($(\"m-id\").value ? \"Item diperbarui\" : \"Item ditambahkan\");\n      clearMenuForm(); renderMenuAdmin();\n      state.menu = menuAll.filter((m) => m.aktif); renderCatalog();\n    } catch (e) { toast(e.message, true); } finally { btn.disabled = false; }\n  });\n\n  // ======================= pengaturan (admin) =======================\n  function fillSettings() {\n    const s = state.settings;\n    $(\"s-nama\").value = s.nama; $(\"s-alamat\").value = s.alamat; $(\"s-kontak\").value = s.kontak;\n    $(\"s-paper\").value = s.paper; $(\"s-print\").value = s.printMode; $(\"s-footer\").value = s.footer;\n  }\n  $(\"set-form\").addEventListener(\"submit\", async (ev) => {\n    ev.preventDefault();\n    try {\n      state.settings = await api(\"saveSettings\", { nama: $(\"s-nama\").value, alamat: $(\"s-alamat\").value, kontak: $(\"s-kontak\").value, paper: $(\"s-paper\").value, printMode: $(\"s-print\").value, footer: $(\"s-footer\").value });\n      applySettings();\n      $(\"set-msg\").className = \"msg ok\"; $(\"set-msg\").textContent = \"Tersimpan.\";\n    } catch (e) { $(\"set-msg\").className = \"msg err\"; $(\"set-msg\").textContent = e.message; }\n  });\n  $(\"pin-form\").addEventListener(\"submit\", async (ev) => {\n    ev.preventDefault();\n    try {\n      const r = await api(\"changePin\", { current: $(\"pc-cur\").value, admin: $(\"pc-admin\").value, kasir: $(\"pc-kasir\").value });\n      [\"pc-cur\", \"pc-admin\", \"pc-kasir\"].forEach((id) => { $(id).value = \"\"; });\n      $(\"pin-msg\").className = \"msg ok\"; $(\"pin-msg\").textContent = r.changed ? \"PIN diganti.\" : \"Tidak ada PIN yang diganti.\";\n    } catch (e) { $(\"pin-msg\").className = \"msg err\"; $(\"pin-msg\").textContent = e.message; }\n  });\n\n  // ======================= peristiwa =======================\n  document.addEventListener(\"click\", async (ev) => {\n    const t = ev.target.closest(\"button, [data-reprint]\");\n    if (!t) return;\n    const d = t.dataset;\n    if (d.view) return show(d.view);\n    if (d.add) return addMenu(d.add);\n    if (d.inc) return setQty(d.inc, qtyOf(d.inc) + 1);\n    if (d.dec) return setQty(d.dec, qtyOf(d.dec) - 1);\n    if (d.del) return setQty(d.del, 0);\n    if (d.cat) { state.cat = d.cat; document.querySelectorAll(\"[data-cat]\").forEach((b) => b.setAttribute(\"aria-pressed\", String(b === t))); return renderCatalog(); }\n    if (d.metode) return setMetode(d.metode);\n    if (d.cash) { $(\"dibayar\").value = fmt.format(Number(d.cash)); return renderTotals(); }\n    if (d.reprint) { const w = state.settings.printMode === \"tab\" ? window.open(\"\", \"_blank\") : null; return printNota(d.reprint, w); }\n    if (d.rtab) { state.rtab = d.rtab; document.querySelectorAll(\"[data-rtab]\").forEach((b) => b.setAttribute(\"aria-pressed\", String(b === t))); return renderRekapTable(); }\n    if (d.quick) { setQuick(d.quick); return loadRekap(); }\n    if (d.medit) {\n      const m = menuAll.find((x) => x.id === d.medit); if (!m) return;\n      $(\"m-id\").value = m.id; $(\"m-nama\").value = m.nama; $(\"m-satuan\").value = m.satuan; $(\"m-kat\").value = m.kat; $(\"m-harga\").value = fmt.format(m.harga);\n      $(\"m-title\").textContent = \"Ubah: \" + m.nama; $(\"m-submit\").textContent = \"Simpan perubahan\"; $(\"m-cancel\").hidden = false;\n      $(\"m-nama\").focus(); return window.scrollTo(0, 0);\n    }\n    if (d.mdel) {\n      const m = menuAll.find((x) => x.id === d.mdel); if (!m) return;\n      if (!confirm(`Hapus \"${m.nama} (${m.satuan})\"? Nota lama yang memakai item ini tetap tersimpan.`)) return;\n      try { menuAll = await api(\"deleteMenuItem\", { id: m.id }); renderMenuAdmin(); state.menu = menuAll.filter((x) => x.aktif); renderCatalog(); toast(\"Item dihapus\"); } catch (e) { toast(e.message, true); }\n      return;\n    }\n    switch (d.act) {\n      case \"logout\": return logout(false);\n      case \"add-custom\": return addCustom();\n      case \"save\": return save(false);\n      case \"save-print\": return save(true);\n      case \"wa\": return sendWa();\n      case \"reset\": return resetCart(true);\n      case \"to-cart\": return $(\"cart\").scrollIntoView({ behavior: \"smooth\" });\n      case \"csv\": return exportCsv();\n      case \"m-cancel\": return clearMenuForm();\n      case \"open-sheet\": try { const { url } = await api(\"sheetUrl\"); window.open(url, \"_blank\"); } catch (e) { toast(e.message, true); } return;\n      case \"rebuild\":\n        $(\"data-msg\").className = \"msg\"; $(\"data-msg\").textContent = \"Menghitung ulang…\";\n        try { const r = await api(\"rebuildDaily\"); $(\"data-msg\").className = \"msg ok\"; $(\"data-msg\").textContent = `Rekap Harian dihitung ulang: ${r.days} hari.`; }\n        catch (e) { $(\"data-msg\").className = \"msg err\"; $(\"data-msg\").textContent = e.message; }\n        return;\n    }\n  });\n  $(\"q\").addEventListener(\"input\", renderCatalog);\n  $(\"m-q\").addEventListener(\"input\", renderMenuAdmin);\n  $(\"p-hp\").addEventListener(\"input\", renderTotals);\n  $(\"lines\").addEventListener(\"change\", (e) => { if (e.target.dataset.qty) setQty(e.target.dataset.qty, intOf(e.target.value)); });\n  for (const id of [\"diskon\", \"dibayar\", \"c-harga\", \"m-harga\"]) {\n    $(id).addEventListener(\"input\", (e) => { const n = intOf(e.target.value); e.target.value = n ? fmt.format(n) : \"\"; if (id === \"diskon\" || id === \"dibayar\") renderTotals(); });\n  }\n  $(\"c-harga\").addEventListener(\"keydown\", (e) => { if (e.key === \"Enter\") addCustom(); });\n  [\"r-from\", \"r-to\"].forEach((id) => $(id).addEventListener(\"change\", () => { document.querySelectorAll(\"[data-quick]\").forEach((b) => b.setAttribute(\"aria-pressed\", \"false\")); loadRekap(); }));\n  let qTimer = 0;\n  $(\"r-q\").addEventListener(\"input\", () => { clearTimeout(qTimer); qTimer = setTimeout(loadRekap, 350); });\n  window.addEventListener(\"beforeunload\", (e) => { if (state.cart.length || state.pending.length) { e.preventDefault(); e.returnValue = \"\"; } });\n\n  // ======================= mulai =======================\n  const saved = store.get(\"mm_session\");\n  if (saved && saved.token) {\n    state.token = saved.token; state.role = saved.role;\n    api(\"bootstrap\").then((boot) => {\n      state.settings = boot.settings; state.menu = boot.menu;\n      showApp(); renderDash(boot.dashboard); renderCatalog(); renderCart(); show(\"dash\"); flushPending();\n    }).catch(() => logout(true));\n  } else {\n    $(\"pin\").focus();\n  }\n})();\n<\/script>\n","Print":"<!DOCTYPE html>\n<html lang=\"id\">\n<head>\n  <base target=\"_top\">\n  <meta charset=\"utf-8\">\n  <style>\n    body { margin: 0; background: #efefef; font: 12.5px/1.45 -apple-system, \"Segoe UI\", Roboto, Arial, sans-serif; color: #000; }\n    .bar { display: flex; gap: 8px; justify-content: center; padding: 14px; }\n    .bar button { font: inherit; font-weight: 600; padding: 10px 18px; border-radius: 999px; border: 0; background: #1f2633; color: #fff; cursor: pointer; }\n    .bar button.o { background: #fff; color: #1f2633; border: 1px solid #cfd3da; }\n    .paper { background: #fff; margin: 0 auto 24px; padding: 14px 12px; box-shadow: 0 6px 24px rgba(0,0,0,.08); }\n    .p58 { width: 58mm; } .p80 { width: 80mm; } .pA5 { width: 148mm; padding: 14mm; } .pA4 { width: 190mm; padding: 16mm; }\n    .h { text-align: center; padding-bottom: 8px; margin-bottom: 8px; border-bottom: 1px dashed #000; }\n    .h b { display: block; font-size: 16px; }\n    .h div { font-size: 11.5px; }\n    .t { text-align: center; font-weight: 700; letter-spacing: .14em; margin: 6px 0 8px; font-size: 12px; }\n    .kv { display: flex; justify-content: space-between; gap: 8px; }\n    table { width: 100%; border-collapse: collapse; margin: 8px 0; font-size: 12px; }\n    td { padding: 4px 0; border-bottom: 1px dotted #999; vertical-align: top; }\n    td:last-child { text-align: right; white-space: nowrap; padding-left: 8px; }\n    .m { font-size: 11px; color: #333; }\n    .tot { display: flex; justify-content: space-between; font-weight: 800; font-size: 15px; border-top: 1.5px solid #000; padding-top: 6px; margin-top: 4px; }\n    .f { text-align: center; font-size: 11px; margin-top: 12px; padding-top: 8px; border-top: 1px dashed #000; }\n    .sign { display: flex; justify-content: flex-end; margin-top: 20px; font-size: 11.5px; }\n    .sign div { text-align: center; min-width: 150px; }\n    .sign span { display: block; height: 48px; }\n    .gone { max-width: 420px; margin: 60px auto; background: #fff; border-radius: 20px; padding: 24px; text-align: center; font-size: 15px; }\n    @media print {\n      body { background: #fff; }\n      .bar { display: none; }\n      .paper { box-shadow: none; margin: 0; padding: 0; }\n    }\n  </style>\n  <? if (settings.paper === \"58\") { ?><style>@page { size: 58mm auto; margin: 2mm; }</style>\n  <? } else if (settings.paper === \"80\") { ?><style>@page { size: 80mm auto; margin: 3mm; }</style>\n  <? } else if (settings.paper === \"A5\") { ?><style>@page { size: A5; margin: 0; }</style>\n  <? } else { ?><style>@page { size: A4; margin: 0; }</style><? } ?>\n</head>\n<body>\n<? if (!tx) { ?>\n  <div class=\"gone\"><b>Tautan struk sudah kedaluwarsa.</b><br>Buka Rekap di aplikasi kasir lalu tekan Cetak lagi.</div>\n<? } else { ?>\n  <div class=\"bar\"><button type=\"button\" onclick=\"window.print()\">Cetak</button><button class=\"o\" type=\"button\" onclick=\"window.close()\">Tutup</button></div>\n  <div class=\"paper p<?= settings.paper ?>\">\n    <div class=\"h\">\n      <b><?= settings.nama ?></b>\n      <? if (settings.alamat) { ?><div><?= settings.alamat ?></div><? } ?>\n      <? if (settings.kontak) { ?><div>Telp/WA <?= settings.kontak ?></div><? } ?>\n    </div>\n    <div class=\"t\">KWITANSI</div>\n    <div class=\"kv\"><span>No. nota</span><b><?= tx.nota ?></b></div>\n    <div class=\"kv\"><span>Tanggal</span><span><?= when_(tx.waktu, tz) ?></span></div>\n    <div class=\"kv\"><span>Pasien</span><b><?= tx.pasien ?></b></div>\n    <? if (tx.hp) { ?><div class=\"kv\"><span>No. RM/HP</span><span><?= tx.hp ?></span></div><? } ?>\n    <table><tbody>\n      <? if (tx.items && tx.items.length) { for (var i = 0; i < tx.items.length; i++) { var it = tx.items[i]; ?>\n        <tr><td><?= it.nama ?><div class=\"m\"><?= it.satuan ?> · <?= it.qty ?> × <?= rp_(it.harga) ?></div></td><td><?= rp_(it.harga * it.qty) ?></td></tr>\n      <? } } else { ?>\n        <tr><td><?= tx.itemText ?></td><td><?= rp_(tx.subtotal) ?></td></tr>\n      <? } ?>\n    </tbody></table>\n    <? if (tx.diskon) { ?>\n      <div class=\"kv\"><span>Subtotal</span><span><?= rp_(tx.subtotal) ?></span></div>\n      <div class=\"kv\"><span>Diskon</span><span>−<?= rp_(tx.diskon) ?></span></div>\n    <? } ?>\n    <div class=\"tot\"><span>TOTAL</span><span><?= rp_(tx.total) ?></span></div>\n    <? if (tx.metode) { ?><div class=\"kv\"><span>Bayar</span><span><?= tx.metode ?><?= tx.metode === \"Tunai\" ? \" \" + rp_(tx.dibayar) : \"\" ?></span></div><? } ?>\n    <? if (tx.metode === \"Tunai\" && tx.kembalian) { ?><div class=\"kv\"><span>Kembalian</span><span><?= rp_(tx.kembalian) ?></span></div><? } ?>\n    <? if (tx.catatan) { ?><p class=\"m\">Catatan: <?= tx.catatan ?></p><? } ?>\n    <? if (settings.paper === \"A5\" || settings.paper === \"A4\") { ?><div class=\"sign\"><div>Hormat kami,<span></span><?= settings.nama ?></div></div><? } ?>\n    <? if (settings.footer) { ?><div class=\"f\"><?= settings.footer ?></div><? } ?>\n  </div>\n  <script>\n    window.addEventListener(\"load\", function () { setTimeout(function () { window.print(); }, 300); });\n  <\/script>\n<? } ?>\n</body>\n</html>\n"};</script>
+<script>/*
+ * Runtime demo Mila Medika untuk GitHub Pages.
+ * Menjalankan src/Code.gs yang sama persis di browser dengan tiruan layanan Google
+ * (SpreadsheetApp, PropertiesService, CacheService, Utilities, HtmlService, google.script.run).
+ * "Spreadsheet"-nya disimpan di localStorage browser pengunjung. Tidak ada data yang dikirim ke mana pun.
+ * Versi produksi tetap berjalan di Google Apps Script dan menulis ke Google Spreadsheet.
+ */
+(function (global) {
+  "use strict";
+  var KEY = "mila-medika-demo:v1";
+  var DEMO_PIN = { admin: "2468", kasir: "1357" };
+
+  // ---------------- penyimpanan ----------------
+  function load() {
+    try {
+      var raw = JSON.parse(localStorage.getItem(KEY));
+      if (raw && raw.sheets) {
+        Object.keys(raw.sheets).forEach(function (n) {
+          raw.sheets[n] = raw.sheets[n].map(function (r) {
+            return r.map(function (v) { return v && typeof v === "object" && v.$d ? new Date(v.$d) : v; });
+          });
+        });
+        return raw;
+      }
+    } catch (e) { /* data rusak: mulai baru */ }
+    return { sheets: {}, order: [], props: {}, cache: {} };
+  }
+  var db = load();
+  function save() {
+    var out = { sheets: {}, order: db.order, props: db.props, cache: {} };
+    var now = Date.now();
+    Object.keys(db.cache).forEach(function (k) { if (db.cache[k].exp > now) out.cache[k] = db.cache[k]; });
+    Object.keys(db.sheets).forEach(function (n) {
+      out.sheets[n] = db.sheets[n].map(function (r) {
+        return r.map(function (v) { return v instanceof Date ? { $d: v.toISOString() } : v; });
+      });
+    });
+    try { localStorage.setItem(KEY, JSON.stringify(out)); } catch (e) { /* penyimpanan penuh atau diblokir */ }
+  }
+
+  // ---------------- Spreadsheet ----------------
+  function cell(x) { return typeof x === "string" && x.charAt(0) === "'" ? x.slice(1) : (x === null || x === undefined ? "" : x); }
+  function Sheet(name) { this.name = name; if (!db.sheets[name]) { db.sheets[name] = []; db.order.push(name); } }
+  Sheet.prototype = {
+    get rows() { return db.sheets[this.name]; },
+    getName: function () { return this.name; },
+    setName: function (n) {
+      db.sheets[n] = db.sheets[this.name]; delete db.sheets[this.name];
+      db.order[db.order.indexOf(this.name)] = n; this.name = n; return this;
+    },
+    trim: function () {
+      var r = this.rows;
+      while (r.length && !(r[r.length - 1] || []).some(function (v) { return v !== "" && v != null; })) r.pop();
+    },
+    appendRow: function (row) { this.trim(); this.rows.push(row.map(cell)); return this; },
+    getLastRow: function () { this.trim(); return this.rows.length; },
+    getLastColumn: function () { return this.rows.reduce(function (m, r) { return Math.max(m, r.length); }, 0); },
+    getRange: function (a, b, c, d) {
+      if (typeof a === "string") return new Range(this, 1, a.charCodeAt(0) - 64, Math.max(1, this.getLastRow()), 1);
+      return new Range(this, a, b, c || 1, d || 1);
+    },
+    setFrozenRows: function () { return this; },
+    deleteRow: function (r) { this.rows.splice(r - 1, 1); return this; },
+  };
+  function Range(sh, r, c, nr, nc) { this.sh = sh; this.r = r; this.c = c; this.nr = nr; this.nc = nc; }
+  Range.prototype = {
+    getValues: function () {
+      var out = [];
+      for (var i = 0; i < this.nr; i++) {
+        var row = this.sh.rows[this.r - 1 + i] || [], o = [];
+        for (var j = 0; j < this.nc; j++) { var v = row[this.c - 1 + j]; o.push(v === undefined || v === null ? "" : v); }
+        out.push(o);
+      }
+      return out;
+    },
+    setValues: function (v) {
+      for (var i = 0; i < v.length; i++) {
+        var t = this.sh.rows[this.r - 1 + i] || (this.sh.rows[this.r - 1 + i] = []);
+        for (var j = 0; j < v[i].length; j++) t[this.c - 1 + j] = cell(v[i][j]);
+      }
+      return this;
+    },
+    setFontWeight: function () { return this; },
+    clearContent: function () {
+      for (var i = 0; i < this.nr; i++) { var t = this.sh.rows[this.r - 1 + i]; if (t) for (var j = 0; j < this.nc; j++) t[this.c - 1 + j] = ""; }
+      this.sh.trim(); return this;
+    },
+    getRow: function () { return this.r; },
+    createTextFinder: function (text) {
+      var self = this, entire = false;
+      return {
+        matchEntireCell: function (b) { entire = b; return this; },
+        findNext: function () {
+          for (var i = 0; i < self.nr; i++) for (var j = 0; j < self.nc; j++) {
+            var v = (self.sh.rows[self.r - 1 + i] || [])[self.c - 1 + j];
+            var s = v instanceof Date ? v.toString() : String(v == null ? "" : v);
+            if (entire ? s === String(text) : s.indexOf(String(text)) >= 0) return new Range(self.sh, self.r + i, self.c + j, 1, 1);
+          }
+          return null;
+        },
+      };
+    },
+  };
+  var ss = {
+    getSheetByName: function (n) { return db.sheets[n] ? new Sheet(n) : null; },
+    insertSheet: function (n) { return new Sheet(n); },
+    getSheets: function () { return db.order.map(function (n) { return new Sheet(n); }); },
+    getUrl: function () { return "https://github.com/KADAFERHIDUP/medika#demo"; },
+  };
+
+  // ---------------- SHA-256 sinkron (untuk hash PIN) ----------------
+  var K = [0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070, 0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3, 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2];
+  function sha256(str) {
+    var bytes = Array.from(new TextEncoder().encode(str)), bitLen = bytes.length * 8;
+    bytes.push(0x80);
+    while (bytes.length % 64 !== 56) bytes.push(0);
+    for (var s = 56; s >= 0; s -= 8) bytes.push(s >= 32 ? Math.floor(bitLen / Math.pow(2, s)) & 255 : (bitLen >>> s) & 255);
+    var H = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19], W = new Array(64);
+    var rotr = function (x, n) { return (x >>> n) | (x << (32 - n)); };
+    for (var off = 0; off < bytes.length; off += 64) {
+      for (var t = 0; t < 16; t++) W[t] = (bytes[off + 4 * t] << 24) | (bytes[off + 4 * t + 1] << 16) | (bytes[off + 4 * t + 2] << 8) | bytes[off + 4 * t + 3];
+      for (t = 16; t < 64; t++) {
+        var s0 = rotr(W[t - 15], 7) ^ rotr(W[t - 15], 18) ^ (W[t - 15] >>> 3), s1 = rotr(W[t - 2], 17) ^ rotr(W[t - 2], 19) ^ (W[t - 2] >>> 10);
+        W[t] = (W[t - 16] + s0 + W[t - 7] + s1) | 0;
+      }
+      var a = H[0], b = H[1], c = H[2], d = H[3], e = H[4], f = H[5], g = H[6], h = H[7];
+      for (t = 0; t < 64; t++) {
+        var t1 = (h + (rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25)) + ((e & f) ^ (~e & g)) + K[t] + W[t]) | 0;
+        var t2 = ((rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22)) + ((a & b) ^ (a & c) ^ (b & c))) | 0;
+        h = g; g = f; f = e; e = (d + t1) | 0; d = c; c = b; b = a; a = (t1 + t2) | 0;
+      }
+      H = [(H[0] + a) | 0, (H[1] + b) | 0, (H[2] + c) | 0, (H[3] + d) | 0, (H[4] + e) | 0, (H[5] + f) | 0, (H[6] + g) | 0, (H[7] + h) | 0];
+    }
+    var out = [];
+    H.forEach(function (w) { out.push((w >>> 24) & 255, (w >>> 16) & 255, (w >>> 8) & 255, w & 255); });
+    return out.map(function (x) { return x > 127 ? x - 256 : x; });
+  }
+
+  // ---------------- layanan lain ----------------
+  function formatDate(d, zone, pat) {
+    var p = {};
+    new Intl.DateTimeFormat("en-GB", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" })
+      .formatToParts(d).forEach(function (x) { p[x.type] = x.value; });
+    return pat.replace(/yyyy|yy|MM|dd|HH|mm|ss/g, function (t) {
+      return { yyyy: p.year, yy: p.year.slice(2), MM: p.month, dd: p.day, HH: p.hour, mm: p.minute, ss: p.second }[t];
+    });
+  }
+  var TEMPLATES = global.__MM_TEMPLATES || {};
+  function esc(v) { return String(v == null ? "" : v).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+  function compile(src) {
+    var code = "var __o='';\n", i = 0, re = /<\?(!?=)?([\s\S]*?)\?>/g, m;
+    while ((m = re.exec(src))) {
+      code += "__o+=" + JSON.stringify(src.slice(i, m.index)) + ";\n";
+      var body = m[2].trim().replace(/;$/, "");
+      if (m[1] === "=") code += "__o+=__esc(" + body + ");\n";
+      else if (m[1] === "!=") code += "__o+=String(" + body + ");\n";
+      else code += m[2] + "\n";
+      i = re.lastIndex;
+    }
+    return code + "__o+=" + JSON.stringify(src.slice(i)) + ";\nreturn __o;";
+  }
+  function output(content) {
+    return { content: content, title: "", getContent: function () { return this.content; }, setTitle: function (t) { this.title = t; return this; }, addMetaTag: function () { return this; }, setXFrameOptionsMode: function () { return this; } };
+  }
+
+  global.SpreadsheetApp = { getActiveSpreadsheet: function () { return ss; } };
+  global.PropertiesService = { getScriptProperties: function () {
+    return {
+      getProperty: function (k) { return k in db.props ? db.props[k] : null; },
+      setProperty: function (k, v) { db.props[k] = String(v); },
+      deleteProperty: function (k) { delete db.props[k]; },
+      getKeys: function () { return Object.keys(db.props); },
+    };
+  } };
+  global.CacheService = { getScriptCache: function () {
+    return {
+      get: function (k) { var e = db.cache[k]; if (!e || e.exp < Date.now()) { delete db.cache[k]; return null; } return e.v; },
+      put: function (k, v, s) { db.cache[k] = { v: String(v), exp: Date.now() + (s || 600) * 1000 }; },
+      remove: function (k) { delete db.cache[k]; },
+    };
+  } };
+  global.LockService = { getScriptLock: function () { return { waitLock: function () {}, tryLock: function () { return true; }, releaseLock: function () {} }; } };
+  global.Utilities = {
+    getUuid: function () { return crypto.randomUUID ? crypto.randomUUID() : ("10000000-1000-4000-8000-100000000000").replace(/[018]/g, function (c) { return (c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> c / 4).toString(16); }); },
+    DigestAlgorithm: { SHA_256: "SHA_256" }, Charset: { UTF_8: "UTF_8" },
+    computeDigest: function (alg, s) { return sha256(String(s)); },
+    base64Encode: function (bytes) { return btoa(String.fromCharCode.apply(null, bytes.map(function (b) { return (b + 256) % 256; }))); },
+    formatDate: formatDate,
+  };
+  global.Session = { getScriptTimeZone: function () { return "Asia/Jakarta"; } };
+  global.ScriptApp = { getService: function () { return { getUrl: function () { return location.origin + location.pathname; } }; } };
+  global.HtmlService = {
+    XFrameOptionsMode: { ALLOWALL: "ALLOWALL", DEFAULT: "DEFAULT" },
+    createHtmlOutputFromFile: function (n) { return output(TEMPLATES[n]); },
+    createHtmlOutput: function (s) { return output(s); },
+    createTemplateFromFile: function (n) {
+      return { evaluate: function () {
+        var vars = {}, self = this;
+        Object.keys(self).forEach(function (k) { if (k !== "evaluate") vars[k] = self[k]; });
+        var fn = new Function("__vars", "__esc", "with(__vars){" + compile(TEMPLATES[n]) + "}");
+        return output(fn(vars, esc));
+      } };
+    },
+  };
+
+  // google.script.run: memanggil fungsi publik Code.gs secara asinkron, hasilnya dikirim lewat JSON seperti aslinya.
+  var PUBLIC = ["setupPins", "login", "api"];
+  function runner(ok, fail) {
+    return new Proxy({}, { get: function (_, fn) {
+      if (fn === "withSuccessHandler") return function (f) { return runner(f, fail); };
+      if (fn === "withFailureHandler") return function (f) { return runner(ok, f); };
+      return function () {
+        var args = Array.prototype.slice.call(arguments);
+        setTimeout(function () {
+          try {
+            if (PUBLIC.indexOf(fn) < 0) throw new Error("Fungsi tidak bisa dipanggil: " + String(fn));
+            var res = JSON.parse(JSON.stringify(global[fn].apply(null, args)));
+            save();
+            if (ok) ok(res);
+          } catch (e) { if (fail) fail(e); }
+        }, 160);
+      };
+    } });
+  }
+  global.google = { script: { run: runner(null, null) } };
+
+  // ---------------- data contoh ----------------
+  function seed() {
+    if (db.props.PIN_ADMIN) return;
+    global.setupPins(DEMO_PIN.admin, DEMO_PIN.kasir);
+    var names = ["Ibu Rahmah", "Pak Zulkifli", "Nurul Aini", "Teuku Fajar", "Cut Mutia", "Pak Hasan", "Ibu Salma", "Rizki Maulana", "Dewi Sartika", "Pak Ilyas"];
+    var ids = ["t1", "t2", "t3", "o1b", "o3c", "o6a", "o5c", "o10a", "o17a"];
+    var menu = {};
+    global.readMenu_(false).forEach(function (m) { menu[m.id] = m; });
+    var tx = ss.getSheetByName("Transaksi"), det = ss.getSheetByName("Detail");
+    var rnd = (function (s) { return function () { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; }; })(42);
+    var now = new Date();
+    for (var back = 13; back >= 1; back--) {
+      var day = new Date(now.getTime() - back * 86400000);
+      if (day.getDay() === 0) continue;
+      var n = 2 + Math.floor(rnd() * 5);
+      for (var k = 0; k < n; k++) {
+        var t = new Date(day); t.setHours(8 + k, Math.floor(rnd() * 60), 0, 0);
+        var pick = ids.slice().sort(function () { return rnd() - 0.5; }).slice(0, 1 + Math.floor(rnd() * 3)).map(function (id) { return menu[id]; });
+        var total = pick.reduce(function (s, m) { return s + m.harga; }, 0);
+        var nota = "MM-" + formatDate(t, "Asia/Jakarta", "yyMMdd") + "-" + ("00" + (k + 1)).slice(-3);
+        var met = ["Tunai", "Tunai", "QRIS", "Transfer", "Debit"][Math.floor(rnd() * 5)];
+        tx.appendRow([nota, t, names[Math.floor(rnd() * names.length)], pick.map(function (m) { return m.nama + " (" + m.satuan + ") x1"; }).join(", "), total, "", "", total, 0, met, total, 0, "kasir", "seed-" + nota]);
+        pick.forEach(function (m) { det.appendRow([nota, t, m.nama, m.satuan, m.kat, m.harga, 1, m.harga]); });
+      }
+    }
+    global.rebuildDaily_();
+    global.saveTx_({ ref: "seed-today-0001", pasien: "Ibu Rahmah", items: [{ id: "t1", qty: 1 }, { id: "o6a", qty: 1 }], metode: "Tunai", dibayar: 250000 }, "kasir");
+    global.saveTx_({ ref: "seed-today-0002", pasien: "Pak Zulkifli", items: [{ id: "t2", qty: 1 }], metode: "QRIS" }, "kasir");
+    db.cache = {};
+    save();
+  }
+
+  function banner() {
+    return '<div id="demo-bar" style="font:13px/1.4 Inter,system-ui,sans-serif;background:#1f2633;color:#e8e9ee;padding:9px 16px;display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center;justify-content:center;text-align:center">' +
+      '<span><b style="color:#b8f04a">Demo</b> · data tersimpan di browser ini saja, tidak ke spreadsheet</span>' +
+      '<span>PIN admin <b>' + DEMO_PIN.admin + '</b> · kasir <b>' + DEMO_PIN.kasir + '</b></span>' +
+      '<span><a href="https://github.com/KADAFERHIDUP/medika" style="color:#c9ccff">Kode & cara pasang</a> · ' +
+      '<button type="button" id="demo-reset" style="font:inherit;color:#c9ccff;background:none;border:0;padding:0;cursor:pointer;text-decoration:underline">Atur ulang demo</button></span></div>' +
+      '<script>document.getElementById("demo-reset").onclick=function(){if(confirm("Hapus semua data demo dan mulai dari awal?")){try{localStorage.removeItem(' + JSON.stringify(KEY) + ');sessionStorage.clear()}catch(e){}location.href=location.pathname}}<\/script>';
+  }
+
+  global.__MM_BOOT = function () {
+    var params = {};
+    new URLSearchParams(location.search).forEach(function (v, k) { params[k] = v; });
+    if (params.view !== "print") seed();
+    var out = global.doGet({ parameter: params });
+    var html = out.getContent();
+    if (params.view !== "print") html = html.replace(/<body([^>]*)>/, function (m) { return m + banner(); });
+    save();
+    document.open();
+    document.write(html);
+    document.close();
+    document.title = out.title || "Mila Medika";
+  };
+})(window);
+</script>
+<script>/** Menu bawaan: dipakai sekali untuk mengisi lembar Menu kalau masih kosong. Setelah itu harga diatur dari aplikasi. */
+const DEFAULT_MENU = [
+  { id: "t1", nama: "Pemeriksaan Mata Umum", satuan: "per kunjungan", kat: "Tindakan", harga: 150000 },
+  { id: "t2", nama: "Pemeriksaan Refraksi / Kacamata", satuan: "per kunjungan", kat: "Tindakan", harga: 100000 },
+  { id: "t3", nama: "Cek Tekanan Bola Mata (Tonometri)", satuan: "per pemeriksaan", kat: "Tindakan", harga: 50000 },
+  { id: "t4", nama: "Irigasi Mata", satuan: "per tindakan", kat: "Tindakan", harga: 75000 },
+  { id: "t5", nama: "Ekstraksi Benda Asing Kornea", satuan: "per tindakan", kat: "Tindakan", harga: 200000 },
+  { id: "o1a", nama: "Sendo", satuan: "1 box (3 papan)", kat: "Obat", harga: 300000 },
+  { id: "o1b", nama: "Sendo", satuan: "1 papan", kat: "Obat", harga: 100000 },
+  { id: "o1c", nama: "Sendo", satuan: "1 biji", kat: "Obat", harga: 20000 },
+  { id: "o2a", nama: "Sendo Coline", satuan: "1 box (5 papan)", kat: "Obat", harga: 350000 },
+  { id: "o2b", nama: "Sendo Coline", satuan: "1 papan", kat: "Obat", harga: 70000 },
+  { id: "o2c", nama: "Sendo Coline", satuan: "1 biji", kat: "Obat", harga: 15000 },
+  { id: "o3a", nama: "Polydex", satuan: "Minidose (5 biji)", kat: "Obat", harga: 75000 },
+  { id: "o3b", nama: "Polydex", satuan: "1 biji", kat: "Obat", harga: 15000 },
+  { id: "o3c", nama: "Polydex", satuan: "Botol", kat: "Obat", harga: 75000 },
+  { id: "o4a", nama: "Glopak Plus", satuan: "Minidose (5 biji)", kat: "Obat", harga: 350000 },
+  { id: "o4b", nama: "Glopak Plus", satuan: "1 biji", kat: "Obat", harga: 70000 },
+  { id: "o4c", nama: "Glopak Plus", satuan: "Botol", kat: "Obat", harga: 350000 },
+  { id: "o5a", nama: "Oculenta Gel", satuan: "Minidose (5 biji)", kat: "Obat", harga: 200000 },
+  { id: "o5b", nama: "Oculenta Gel", satuan: "1 biji", kat: "Obat", harga: 40000 },
+  { id: "o5c", nama: "Oculenta Gel", satuan: "Tube", kat: "Obat", harga: 100000 },
+  { id: "o6a", nama: "Sendo Hylo", satuan: "Minidose (5 biji)", kat: "Obat", harga: 85000 },
+  { id: "o6b", nama: "Sendo Hylo", satuan: "1 biji", kat: "Obat", harga: 17000 },
+  { id: "o6c", nama: "Sendo Hylo", satuan: "Botol", kat: "Obat", harga: 85000 },
+  { id: "o7a", nama: "Non-Cort", satuan: "Minidose (5 biji)", kat: "Obat", harga: 75000 },
+  { id: "o7b", nama: "Non-Cort", satuan: "1 biji", kat: "Obat", harga: 15000 },
+  { id: "o7c", nama: "Non-Cort", satuan: "Botol", kat: "Obat", harga: 75000 },
+  { id: "o8a", nama: "Piret", satuan: "Minidose (5 biji)", kat: "Obat", harga: 75000 },
+  { id: "o8b", nama: "Piret", satuan: "1 biji", kat: "Obat", harga: 15000 },
+  { id: "o8c", nama: "Piret", satuan: "Botol", kat: "Obat", harga: 80000 },
+  { id: "o9a", nama: "Ifris Plus", satuan: "Minidose (5 biji)", kat: "Obat", harga: 75000 },
+  { id: "o9b", nama: "Ifris Plus", satuan: "1 biji", kat: "Obat", harga: 15000 },
+  { id: "o9c", nama: "Ifris Plus", satuan: "Botol 5 ml", kat: "Obat", harga: 75000 },
+  { id: "o10a", nama: "Sendo LFX", satuan: "Minidose (5 biji)", kat: "Obat", harga: 100000 },
+  { id: "o10b", nama: "Sendo LFX", satuan: "1 biji", kat: "Obat", harga: 20000 },
+  { id: "o10c", nama: "Sendo LFX", satuan: "Botol", kat: "Obat", harga: 100000 },
+  { id: "o11a", nama: "Sendo Gifloc", satuan: "Minidose (5 biji)", kat: "Obat", harga: 115000 },
+  { id: "o11b", nama: "Sendo Gifloc", satuan: "1 biji", kat: "Obat", harga: 23000 },
+  { id: "o12a", nama: "Posop", satuan: "Minidose (5 biji)", kat: "Obat", harga: 85000 },
+  { id: "o12b", nama: "Posop", satuan: "1 biji", kat: "Obat", harga: 17000 },
+  { id: "o13a", nama: "Natasen", satuan: "Minidose (5 biji)", kat: "Obat", harga: 75000 },
+  { id: "o13b", nama: "Natasen", satuan: "1 biji", kat: "Obat", harga: 15000 },
+  { id: "o14a", nama: "Lenticular", satuan: "Minidose (5 biji)", kat: "Obat", harga: 75000 },
+  { id: "o14b", nama: "Lenticular", satuan: "1 biji", kat: "Obat", harga: 15000 },
+  { id: "o15a", nama: "Tonor 0,5%", satuan: "Minidose (5 biji)", kat: "Obat", harga: 75000 },
+  { id: "o15b", nama: "Tonor 0,5%", satuan: "1 biji", kat: "Obat", harga: 15000 },
+  { id: "o15c", nama: "Tonor 0,5%", satuan: "Botol", kat: "Obat", harga: 85000 },
+  { id: "o16a", nama: "Sendo Atenof", satuan: "Minidose (5 biji)", kat: "Obat", harga: 75000 },
+  { id: "o16b", nama: "Sendo Atenof", satuan: "1 biji", kat: "Obat", harga: 15000 },
+  { id: "o16c", nama: "Sendo Atenof", satuan: "Botol", kat: "Obat", harga: 75000 },
+  { id: "o17a", nama: "Berry Vision", satuan: "1 papan", kat: "Obat", harga: 200000 },
+  { id: "o17b", nama: "Berry Vision", satuan: "1 biji", kat: "Obat", harga: 20000 },
+  { id: "o18a", nama: "Siloxan", satuan: "1 botol", kat: "Obat", harga: 100000 },
+  { id: "o19a", nama: "Glaucon", satuan: "1 box (20 biji)", kat: "Obat", harga: 120000 },
+  { id: "o19b", nama: "Glaucon", satuan: "1 papan", kat: "Obat", harga: 60000 },
+  { id: "o19c", nama: "Glaucon", satuan: "1 biji", kat: "Obat", harga: 10000 },
+  { id: "o20a", nama: "Sendo Vital", satuan: "1 box (30 biji)", kat: "Obat", harga: 150000 },
+  { id: "o20b", nama: "Sendo Vital", satuan: "1 biji", kat: "Obat", harga: 10000 },
+  { id: "o21a", nama: "Sifloc", satuan: "Minidose (5 biji)", kat: "Obat", harga: 150000 },
+  { id: "o21b", nama: "Sifloc", satuan: "1 biji", kat: "Obat", harga: 40000 },
+  { id: "o22a", nama: "Tobroson", satuan: "Minidose (5 biji)", kat: "Obat", harga: 75000 },
+  { id: "o22b", nama: "Tobroson", satuan: "1 biji", kat: "Obat", harga: 15000 },
+  { id: "o22c", nama: "Tobroson", satuan: "Botol", kat: "Obat", harga: 85000 },
+  { id: "o22d", nama: "Tobroson", satuan: "Salep", kat: "Obat", harga: 90000 },
+  { id: "o23a", nama: "Timol 0,5%", satuan: "Minidose (5 biji)", kat: "Obat", harga: 75000 },
+  { id: "o23b", nama: "Timol 0,5%", satuan: "1 biji", kat: "Obat", harga: 15000 },
+  { id: "o23c", nama: "Timol 0,5%", satuan: "Botol", kat: "Obat", harga: 100000 },
+  { id: "o24a", nama: "Sendo Midriatil 1%", satuan: "Minidose (5 biji)", kat: "Obat", harga: 75000 },
+  { id: "o24b", nama: "Sendo Midriatil 1%", satuan: "1 biji", kat: "Obat", harga: 15000 },
+  { id: "o24c", nama: "Sendo Midriatil 1%", satuan: "Botol", kat: "Obat", harga: 80000 },
+  { id: "o25a", nama: "Vitrolenta", satuan: "Minidose (5 biji)", kat: "Obat", harga: 100000 },
+  { id: "o25b", nama: "Vitrolenta", satuan: "1 biji", kat: "Obat", harga: 20000 },
+  { id: "o25c", nama: "Vitrolenta", satuan: "Botol", kat: "Obat", harga: 100000 },
+  { id: "o26a", nama: "Pantocain 2%", satuan: "Botol", kat: "Obat", harga: 30000 },
+  { id: "o27a", nama: "Senfresh", satuan: "Minidose (5 biji)", kat: "Obat", harga: 75000 },
+  { id: "o27b", nama: "Senfresh", satuan: "Botol 5 ml", kat: "Obat", harga: 175000 },
+  { id: "o27c", nama: "Senfresh", satuan: "Botol 10 ml", kat: "Obat", harga: 250000 },
+];
+</script>
+<script>/**
+ * Mila Medika — Kasir, Kwitansi, dan Rekap
+ * Backend Google Apps Script. Aplikasi web dilayani langsung oleh Apps Script (HtmlService),
+ * jadi bisa dibuka lewat alamat /exec atau disematkan di Google Sites, dan setiap transaksi
+ * ditulis langsung ke spreadsheet tanpa fetch lintas domain.
+ *
+ * Lembar yang dikelola otomatis:
+ *   Transaksi     satu baris per nota (6 kolom pertama sama dengan versi lama)
+ *   Detail        satu baris per item di setiap nota, untuk rekap per obat/tindakan
+ *   Rekap Harian  satu baris per tanggal, diperbarui setiap ada transaksi
+ *   Menu          daftar obat dan tindakan beserta harga
+ *
+ * Semua fungsi yang namanya diakhiri garis bawah (_) bersifat privat: tidak bisa dipanggil
+ * dari browser. Yang bisa dipanggil hanya doGet, include, setupPins, login, dan api.
+ */
+
+const APP = {
+  sheets: {
+    tx: "Transaksi",
+    detail: "Detail",
+    daily: "Rekap Harian",
+    menu: "Menu",
+  },
+  txHeader: ["Nota", "Tanggal", "Pasien", "Item", "Total", "Catatan", "No RM/HP", "Subtotal", "Diskon", "Metode", "Dibayar", "Kembalian", "Petugas", "Ref"],
+  detailHeader: ["Nota", "Tanggal", "Item", "Satuan", "Kategori", "Harga", "Qty", "Subtotal"],
+  dailyHeader: ["Tanggal", "Transaksi", "Pendapatan", "Tindakan", "Obat", "Diskon", "Tunai", "QRIS", "Transfer", "Debit"],
+  menuHeader: ["ID", "Nama", "Satuan", "Kategori", "Harga", "Aktif"],
+  metode: ["Tunai", "QRIS", "Transfer", "Debit"],
+  sessionSeconds: 6 * 60 * 60,
+  defaults: { nama: "Mila Medika", alamat: "Bireuen, Aceh", kontak: "", paper: "80", printMode: "tab", footer: "Terima kasih atas kunjungan Anda. Semoga lekas sembuh." },
+};
+
+// ======================= halaman =======================
+
+function doGet(e) {
+  const p = (e && e.parameter) || {};
+  if (p.view === "print") return printPage_(p.code);
+  const t = HtmlService.createTemplateFromFile("Index");
+  t.settings = settings_();
+  return t.evaluate()
+    .setTitle(settings_().nama + " · Kasir & Rekap")
+    .addMetaTag("viewport", "width=device-width, initial-scale=1")
+    // Wajib agar bisa disematkan di Google Sites. Tanpa ini halaman ditolak di dalam iframe.
+    .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
+}
+
+function include(name) {
+  if (["Styles", "App"].indexOf(name) < 0) throw new Error("Tidak dikenal");
+  return HtmlService.createHtmlOutputFromFile(name).getContent();
+}
+
+// ======================= PIN & sesi =======================
+
+/** Dipanggil sekali saat aplikasi pertama kali dibuka: membuat PIN admin dan PIN kasir. */
+function setupPins(adminPin, kasirPin) {
+  return guard_(function () {
+    const props = PropertiesService.getScriptProperties();
+    const lock = LockService.getScriptLock();
+    lock.waitLock(15000);
+    try {
+      if (props.getProperty("PIN_ADMIN")) throw err_("ALREADY_SETUP", "PIN sudah dibuat. Masuk dengan PIN admin.");
+      validPin_(adminPin);
+      validPin_(kasirPin);
+      if (adminPin === kasirPin) throw err_("BAD_PIN", "PIN admin dan PIN kasir harus berbeda.");
+      props.setProperty("PIN_SALT", Utilities.getUuid());
+      props.setProperty("PIN_ADMIN", hashPin_(adminPin));
+      props.setProperty("PIN_KASIR", hashPin_(kasirPin));
+    } finally {
+      lock.releaseLock();
+    }
+    ensureSheets_();
+    return newSession_("admin");
+  });
+}
+
+function login(pin) {
+  return guard_(function () {
+    const props = PropertiesService.getScriptProperties();
+    if (!props.getProperty("PIN_ADMIN")) return { setup: true };
+    const cache = CacheService.getScriptCache();
+    const fails = Number(cache.get("login_fails") || 0);
+    if (fails >= 10) throw err_("LOCKED", "Terlalu banyak PIN salah. Coba lagi 5 menit lagi.");
+    const h = hashPin_(String(pin || ""));
+    let role = null;
+    if (h === props.getProperty("PIN_ADMIN")) role = "admin";
+    else if (h === props.getProperty("PIN_KASIR")) role = "kasir";
+    if (!role) {
+      cache.put("login_fails", String(fails + 1), 300);
+      throw err_("BAD_PIN", "PIN salah.");
+    }
+    ensureSheets_();
+    return newSession_(role);
+  });
+}
+
+function validPin_(pin) {
+  if (!/^\d{4,8}$/.test(String(pin || ""))) throw err_("BAD_PIN", "PIN harus 4 sampai 8 angka.");
+}
+
+function hashPin_(pin) {
+  const salt = PropertiesService.getScriptProperties().getProperty("PIN_SALT") || "";
+  const bytes = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, salt + ":" + pin, Utilities.Charset.UTF_8);
+  return Utilities.base64Encode(bytes);
+}
+
+function newSession_(role) {
+  const token = Utilities.getUuid() + Utilities.getUuid().slice(0, 8);
+  CacheService.getScriptCache().put("s_" + token, role, APP.sessionSeconds);
+  return { token: token, role: role, settings: settings_() };
+}
+
+function sessionRole_(token) {
+  if (typeof token !== "string" || token.length < 30) throw err_("SESSION", "Sesi berakhir. Masuk lagi.");
+  const cache = CacheService.getScriptCache();
+  const role = cache.get("s_" + token);
+  if (!role) throw err_("SESSION", "Sesi berakhir. Masuk lagi.");
+  cache.put("s_" + token, role, APP.sessionSeconds); // perpanjang selama dipakai
+  return role;
+}
+
+// ======================= API tunggal =======================
+
+/**
+ * Satu pintu untuk semua aksi dari browser. Setiap aksi memeriksa sesi dan peran.
+ * Kasir: bootstrap, saveTx, list, report, printLink.  Admin: semua, ditambah menu dan pengaturan.
+ */
+function api(token, action, payload) {
+  return guard_(function () {
+    const role = sessionRole_(token);
+    const admin = role === "admin";
+    const p = payload || {};
+    switch (action) {
+      case "bootstrap": return { role: role, settings: settings_(), menu: readMenu_(true), dashboard: dashboard_() };
+      case "dashboard": return dashboard_();
+      case "saveTx": return saveTx_(p, role);
+      case "list": return listTx_(p);
+      case "report": return report_(p);
+      case "printLink": return printLink_(p.nota);
+      case "menu": return readMenu_(!admin);
+      case "logout": CacheService.getScriptCache().remove("s_" + token); return { ok: true };
+    }
+    if (!admin) throw err_("FORBIDDEN", "Hanya admin yang boleh melakukan ini.");
+    switch (action) {
+      case "saveMenuItem": return saveMenuItem_(p);
+      case "deleteMenuItem": return deleteMenuItem_(p.id);
+      case "saveSettings": return saveSettings_(p);
+      case "changePin": return changePin_(p);
+      case "rebuildDaily": return rebuildDaily_();
+      case "sheetUrl": return { url: SpreadsheetApp.getActiveSpreadsheet().getUrl() };
+    }
+    throw err_("UNKNOWN", "Aksi tidak dikenal.");
+  });
+}
+
+// ======================= utilitas =======================
+
+function guard_(fn) {
+  try {
+    return { ok: true, data: fn() };
+  } catch (e) {
+    if (e && e.code) return { ok: false, code: e.code, message: e.message };
+    console.error(e && e.stack || e);
+    return { ok: false, code: "SERVER", message: "Terjadi kesalahan di server: " + (e && e.message || e) };
+  }
+}
+
+function err_(code, message) {
+  const e = new Error(message);
+  e.code = code;
+  return e;
+}
+
+function tz_() {
+  return Session.getScriptTimeZone() || "Asia/Jakarta";
+}
+
+function ymd_(d) {
+  return Utilities.formatDate(d, tz_(), "yyyy-MM-dd");
+}
+
+/** Teks yang diawali = + - @ dijalankan Sheets sebagai rumus; simpan sebagai teks biasa. */
+function text_(v, max) {
+  let s = String(v == null ? "" : v).replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, max || 200);
+  if (/^[=+\-@]/.test(s)) s = "'" + s;
+  return s;
+}
+
+function plain_(v) {
+  return String(v == null ? "" : v).replace(/^'(?=[=+\-@])/, "");
+}
+
+function money_(v) {
+  const n = Math.round(Number(v));
+  return isFinite(n) && n >= 0 && n <= 1e10 ? n : 0;
+}
+
+/** Tanggal dari sel: objek Date, teks ISO, atau teks lama "23/12/2026, 07.53.00". */
+function toDate_(v) {
+  if (v instanceof Date) return v;
+  const s = String(v || "");
+  const m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:[ ,]+(\d{1,2})[.:](\d{2})(?:[.:](\d{2}))?)?/);
+  if (m) return new Date(+m[3], +m[2] - 1, +m[1], +(m[4] || 0), +(m[5] || 0), +(m[6] || 0));
+  const d = new Date(s);
+  return isNaN(d.getTime()) ? null : d;
+}
+
+function sheet_(name, header) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sh = ss.getSheetByName(name);
+  if (!sh) {
+    sh = ss.insertSheet(name);
+    sh.getRange(1, 1, 1, header.length).setValues([header]).setFontWeight("bold");
+    sh.setFrozenRows(1);
+    return sh;
+  }
+  // Lembar lama (misalnya Transaksi 6 kolom): lengkapi judul kolom yang belum ada, data lama tidak disentuh.
+  if (sh.getLastRow() === 0) {
+    sh.getRange(1, 1, 1, header.length).setValues([header]).setFontWeight("bold");
+    sh.setFrozenRows(1);
+  } else {
+    const cur = sh.getRange(1, 1, 1, header.length).getValues()[0];
+    let changed = false;
+    for (let i = 0; i < header.length; i++) {
+      if (cur[i] === "" || cur[i] == null) { cur[i] = header[i]; changed = true; }
+    }
+    if (changed) sh.getRange(1, 1, 1, header.length).setValues([cur]).setFontWeight("bold");
+  }
+  return sh;
+}
+
+function ensureSheets_() {
+  const props = PropertiesService.getScriptProperties();
+  if (props.getProperty("SHEETS_READY") === "3") return;
+  sheet_(APP.sheets.tx, APP.txHeader);
+  sheet_(APP.sheets.detail, APP.detailHeader);
+  sheet_(APP.sheets.daily, APP.dailyHeader);
+  ensureMenu_();
+  props.setProperty("SHEETS_READY", "3");
+}
+
+// ======================= pengaturan =======================
+
+function settings_() {
+  let s = {};
+  try { s = JSON.parse(PropertiesService.getScriptProperties().getProperty("SETTINGS") || "{}"); } catch (e) { s = {}; }
+  const out = {};
+  Object.keys(APP.defaults).forEach(function (k) { out[k] = s[k] != null ? s[k] : APP.defaults[k]; });
+  return out;
+}
+
+function saveSettings_(p) {
+  const s = {
+    nama: String(p.nama || "").trim().slice(0, 80) || APP.defaults.nama,
+    alamat: String(p.alamat || "").trim().slice(0, 160),
+    kontak: String(p.kontak || "").trim().slice(0, 60),
+    paper: ["58", "80", "A5", "A4"].indexOf(p.paper) >= 0 ? p.paper : "80",
+    printMode: p.printMode === "direct" ? "direct" : "tab",
+    footer: String(p.footer || "").trim().slice(0, 160),
+  };
+  PropertiesService.getScriptProperties().setProperty("SETTINGS", JSON.stringify(s));
+  return s;
+}
+
+function changePin_(p) {
+  const props = PropertiesService.getScriptProperties();
+  if (hashPin_(String(p.current || "")) !== props.getProperty("PIN_ADMIN")) throw err_("BAD_PIN", "PIN admin saat ini salah.");
+  const next = {};
+  if (p.admin) { validPin_(p.admin); next.PIN_ADMIN = hashPin_(p.admin); }
+  if (p.kasir) { validPin_(p.kasir); next.PIN_KASIR = hashPin_(p.kasir); }
+  const admin = next.PIN_ADMIN || props.getProperty("PIN_ADMIN");
+  const kasir = next.PIN_KASIR || props.getProperty("PIN_KASIR");
+  if (admin === kasir) throw err_("BAD_PIN", "PIN admin dan PIN kasir harus berbeda.");
+  Object.keys(next).forEach(function (k) { props.setProperty(k, next[k]); });
+  return { changed: Object.keys(next).length };
+}
+
+// ======================= menu =======================
+
+function ensureMenu_() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sh = ss.getSheetByName(APP.sheets.menu);
+  if (sh && sh.getLastRow() > 0) {
+    const head = sh.getRange(1, 1, 1, APP.menuHeader.length).getValues()[0].map(String);
+    if (head.join("|") === APP.menuHeader.join("|")) return sh;
+    // Lembar Menu lama dengan format lain: simpan dengan nama baru, jangan ditimpa.
+    sh.setName("Menu lama " + Utilities.formatDate(new Date(), tz_(), "yyyy-MM-dd HHmm"));
+    sh = null;
+  }
+  sh = sheet_(APP.sheets.menu, APP.menuHeader);
+  const rows = DEFAULT_MENU.map(function (m) { return [m.id, m.nama, m.satuan, m.kat, m.harga, true]; });
+  sh.getRange(2, 1, rows.length, APP.menuHeader.length).setValues(rows);
+  return sh;
+}
+
+function readMenu_(activeOnly) {
+  const sh = ensureMenu_();
+  if (sh.getLastRow() < 2) return [];
+  return sh.getRange(2, 1, sh.getLastRow() - 1, APP.menuHeader.length).getValues()
+    .filter(function (r) { return r[0] !== "" && r[1] !== ""; })
+    .map(function (r) {
+      return { id: String(r[0]), nama: plain_(r[1]), satuan: plain_(r[2]) || "-", kat: r[3] === "Tindakan" ? "Tindakan" : "Obat", harga: money_(r[4]), aktif: r[5] !== false && String(r[5]).toUpperCase() !== "FALSE" };
+    })
+    .filter(function (m) { return !activeOnly || m.aktif; });
+}
+
+function saveMenuItem_(p) {
+  const nama = String(p.nama || "").trim();
+  const harga = money_(p.harga);
+  if (!nama) throw err_("BAD_MENU", "Nama item wajib diisi.");
+  if (harga <= 0) throw err_("BAD_MENU", "Harga harus lebih dari 0.");
+  const row = [null, text_(nama, 100), text_(p.satuan || "-", 60), p.kat === "Tindakan" ? "Tindakan" : "Obat", harga, p.aktif !== false && p.aktif !== "false"];
+  const lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    const sh = ensureMenu_();
+    if (p.id) {
+      const hit = sh.getRange("A:A").createTextFinder(String(p.id)).matchEntireCell(true).findNext();
+      if (!hit || hit.getRow() < 2) throw err_("NOT_FOUND", "Item menu tidak ditemukan.");
+      row[0] = String(p.id);
+      // Tanpa nilai Aktif dari aplikasi, pertahankan nilai di sheet (item yang disembunyikan tetap tersembunyi).
+      if (p.aktif === undefined) row[5] = sh.getRange(hit.getRow(), 6).getValues()[0][0] !== false && String(sh.getRange(hit.getRow(), 6).getValues()[0][0]).toUpperCase() !== "FALSE";
+      sh.getRange(hit.getRow(), 1, 1, row.length).setValues([row]);
+    } else {
+      row[0] = "m" + new Date().getTime().toString(36) + Math.floor(Math.random() * 1296).toString(36);
+      sh.appendRow(row);
+    }
+    return readMenu_(false);
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function deleteMenuItem_(id) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    const sh = ensureMenu_();
+    const hit = sh.getRange("A:A").createTextFinder(String(id || "")).matchEntireCell(true).findNext();
+    if (!hit || hit.getRow() < 2) throw err_("NOT_FOUND", "Item menu tidak ditemukan.");
+    sh.deleteRow(hit.getRow());
+    return readMenu_(false);
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+// ======================= transaksi =======================
+
+/**
+ * Simpan satu nota. Harga item menu diambil dari lembar Menu di server, bukan dari browser,
+ * jadi harga tidak bisa diubah dari sisi kasir. Item lain (di luar menu) memakai harga yang diketik.
+ * Pengiriman ulang dengan ref yang sama mengembalikan nota yang sudah ada (tidak tercatat dua kali).
+ */
+function saveTx_(p, role) {
+  const ref = String(p.ref || "");
+  if (!/^[A-Za-z0-9-]{8,64}$/.test(ref)) throw err_("BAD_TX", "Referensi transaksi tidak valid.");
+  const lines = Array.isArray(p.items) ? p.items : [];
+  if (!lines.length) throw err_("BAD_TX", "Kwitansi masih kosong.");
+  if (lines.length > 60) throw err_("BAD_TX", "Item terlalu banyak dalam satu nota.");
+
+  const menu = {};
+  readMenu_(false).forEach(function (m) { menu[m.id] = m; });
+  const items = lines.map(function (l) {
+    const qty = Math.floor(Number(l.qty));
+    if (!(qty >= 1 && qty <= 999)) throw err_("BAD_TX", "Jumlah item harus 1 sampai 999.");
+    if (l.id) {
+      const m = menu[String(l.id)];
+      if (!m) throw err_("STALE_MENU", "Ada item yang sudah dihapus dari menu. Muat ulang halaman.");
+      return { nama: m.nama, satuan: m.satuan, kat: m.kat, harga: m.harga, qty: qty };
+    }
+    const harga = money_(l.harga);
+    const nama = String(l.nama || "").trim();
+    if (!nama || harga <= 0) throw err_("BAD_TX", "Item lain harus punya nama dan harga.");
+    return { nama: nama.slice(0, 100), satuan: "item lain", kat: l.kat === "Tindakan" ? "Tindakan" : "Obat", harga: harga, qty: qty };
+  });
+
+  const subtotal = items.reduce(function (s, i) { return s + i.harga * i.qty; }, 0);
+  const diskon = Math.min(money_(p.diskon), subtotal);
+  const total = subtotal - diskon;
+  const metode = APP.metode.indexOf(p.metode) >= 0 ? p.metode : "Tunai";
+  const dibayar = metode === "Tunai" ? money_(p.dibayar) || total : total;
+  if (metode === "Tunai" && dibayar < total) throw err_("UNDERPAID", "Uang diterima kurang dari total.");
+  const kembalian = dibayar - total;
+
+  const cache = CacheService.getScriptCache();
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const done = cache.get("ref_" + ref);
+    if (done) return JSON.parse(done);
+    const shTx = sheet_(APP.sheets.tx, APP.txHeader);
+    if (shTx.getLastRow() > 1) {
+      const hit = shTx.getRange(1, 14, shTx.getLastRow(), 1).createTextFinder(ref).matchEntireCell(true).findNext();
+      if (hit) {
+        // Nota ini sudah tersimpan (cache sudah kedaluwarsa): kembalikan rincian lengkapnya supaya kwitansi tetap bisa dicetak.
+        const notaLama = String(shTx.getRange(hit.getRow(), 1).getValues()[0][0]);
+        const lama = receiptData_(notaLama) || { nota: notaLama, items: [] };
+        lama.duplicate = true;
+        return lama;
+      }
+    }
+    const now = new Date();
+    const nota = nextNota_(now);
+    const itemText = items.map(function (i) { return i.nama + " (" + i.satuan + ") x" + i.qty; }).join(", ");
+    shTx.appendRow([nota, now, text_(p.pasien || "Pasien Umum", 100), text_(itemText, 1500), total, text_(p.catatan, 300),
+      text_(p.hp, 40), subtotal, diskon, metode, dibayar, kembalian, role, ref]);
+    const shD = sheet_(APP.sheets.detail, APP.detailHeader);
+    const detailRows = items.map(function (i) { return [nota, now, text_(i.nama, 100), text_(i.satuan, 60), i.kat, i.harga, i.qty, i.harga * i.qty]; });
+    shD.getRange(shD.getLastRow() + 1, 1, detailRows.length, APP.detailHeader.length).setValues(detailRows);
+    upsertDaily_(now, items, total, diskon, metode);
+    const result = {
+      nota: nota, waktu: now.toISOString(), pasien: plain_(text_(p.pasien || "Pasien Umum", 100)), hp: String(p.hp || "").slice(0, 40),
+      catatan: String(p.catatan || "").slice(0, 300), items: items, subtotal: subtotal, diskon: diskon, total: total,
+      metode: metode, dibayar: dibayar, kembalian: kembalian, duplicate: false,
+    };
+    cache.put("ref_" + ref, JSON.stringify(result), 21600);
+    cache.put("nota_" + nota, JSON.stringify(result), 21600);
+    return result;
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/** Nomor nota berurutan per hari: MM-261223-001, MM-261223-002, ... */
+function nextNota_(now) {
+  const props = PropertiesService.getScriptProperties();
+  const day = Utilities.formatDate(now, tz_(), "yyMMdd");
+  const key = "SEQ_" + day;
+  const n = Number(props.getProperty(key) || 0) + 1;
+  props.setProperty(key, String(n));
+  // Hapus penghitung hari-hari sebelumnya supaya Script Properties tidak menumpuk.
+  if (n === 1) {
+    const all = props.getKeys();
+    all.forEach(function (k) { if (k.indexOf("SEQ_") === 0 && k !== key) props.deleteProperty(k); });
+  }
+  return "MM-" + day + "-" + ("00" + n).slice(-3);
+}
+
+function upsertDaily_(now, items, total, diskon, metode) {
+  const sh = sheet_(APP.sheets.daily, APP.dailyHeader);
+  const key = ymd_(now);
+  const tindakan = items.filter(function (i) { return i.kat === "Tindakan"; }).reduce(function (s, i) { return s + i.harga * i.qty; }, 0);
+  const obat = items.filter(function (i) { return i.kat !== "Tindakan"; }).reduce(function (s, i) { return s + i.harga * i.qty; }, 0);
+  const add = [1, total, tindakan, obat, diskon,
+    metode === "Tunai" ? total : 0, metode === "QRIS" ? total : 0, metode === "Transfer" ? total : 0, metode === "Debit" ? total : 0];
+  let rowIdx = 0;
+  if (sh.getLastRow() > 1) {
+    const hit = sh.getRange(1, 1, sh.getLastRow(), 1).createTextFinder(key).matchEntireCell(true).findNext();
+    if (hit && hit.getRow() > 1) rowIdx = hit.getRow();
+  }
+  if (rowIdx) {
+    const cur = sh.getRange(rowIdx, 2, 1, add.length).getValues()[0];
+    sh.getRange(rowIdx, 2, 1, add.length).setValues([cur.map(function (v, i) { return (Number(v) || 0) + add[i]; })]);
+  } else {
+    sh.appendRow(["'" + key].concat(add));
+  }
+}
+
+/** Hitung ulang seluruh Rekap Harian dari lembar Transaksi dan Detail (misalnya setelah baris diedit manual). */
+function rebuildDaily_() {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    const days = {};
+    const cat = categoryByNota_();
+    readTxRows_().forEach(function (t) {
+      const k = ymd_(t.date);
+      const d = days[k] || (days[k] = [0, 0, 0, 0, 0, 0, 0, 0, 0]);
+      const c = cat[t.nota];
+      d[0] += 1; d[1] += t.total; d[4] += t.diskon;
+      if (c) { d[2] += c.Tindakan; d[3] += c.Obat; } else { d[3] += t.subtotal; }
+      const mi = APP.metode.indexOf(t.metode || "Tunai");
+      d[5 + (mi >= 0 ? mi : 0)] += t.total;
+    });
+    const sh = sheet_(APP.sheets.daily, APP.dailyHeader);
+    if (sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, APP.dailyHeader.length).clearContent();
+    const keys = Object.keys(days).sort();
+    if (keys.length) sh.getRange(2, 1, keys.length, APP.dailyHeader.length).setValues(keys.map(function (k) { return ["'" + k].concat(days[k]); }));
+    return { days: keys.length };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function readTxRows_() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sh = ss.getSheetByName(APP.sheets.tx);
+  if (!sh || sh.getLastRow() < 2) return [];
+  const width = Math.max(6, Math.min(sh.getLastColumn(), APP.txHeader.length));
+  return sh.getRange(2, 1, sh.getLastRow() - 1, width).getValues().map(function (r) {
+    const date = toDate_(r[1]);
+    if (!r[0] || !date) return null;
+    const total = Number(r[4]) || 0;
+    return {
+      nota: String(r[0]), date: date, pasien: plain_(r[2]), item: plain_(r[3]), total: total, catatan: plain_(r[5]),
+      hp: plain_(r[6]), subtotal: Number(r[7]) || total, diskon: Number(r[8]) || 0, metode: String(r[9] || ""),
+      dibayar: Number(r[10]) || 0, kembalian: Number(r[11]) || 0, petugas: String(r[12] || ""),
+    };
+  }).filter(Boolean);
+}
+
+function readDetailRows_() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sh = ss.getSheetByName(APP.sheets.detail);
+  if (!sh || sh.getLastRow() < 2) return [];
+  return sh.getRange(2, 1, sh.getLastRow() - 1, APP.detailHeader.length).getValues().map(function (r) {
+    const date = toDate_(r[1]);
+    if (!r[0] || !date) return null;
+    return { nota: String(r[0]), date: date, nama: plain_(r[2]), satuan: plain_(r[3]), kat: r[4] === "Tindakan" ? "Tindakan" : "Obat", harga: Number(r[5]) || 0, qty: Number(r[6]) || 0, subtotal: Number(r[7]) || 0 };
+  }).filter(Boolean);
+}
+
+function categoryByNota_() {
+  const out = {};
+  readDetailRows_().forEach(function (d) {
+    const c = out[d.nota] || (out[d.nota] = { Tindakan: 0, Obat: 0 });
+    c[d.kat] += d.subtotal;
+  });
+  return out;
+}
+
+/** Rentang tanggal [from, to] dalam zona waktu klinik; keduanya "yyyy-MM-dd". */
+function range_(p) {
+  const today = ymd_(new Date());
+  const to = /^\d{4}-\d\d-\d\d$/.test(p.to || "") ? p.to : today;
+  const from = /^\d{4}-\d\d-\d\d$/.test(p.from || "") ? p.from : to;
+  return from <= to ? { from: from, to: to } : { from: to, to: from };
+}
+
+function listTx_(p) {
+  const r = range_(p);
+  const q = String(p.q || "").toLowerCase().trim();
+  const rows = readTxRows_().filter(function (t) {
+    const k = ymd_(t.date);
+    if (k < r.from || k > r.to) return false;
+    return !q || (t.nota + " " + t.pasien + " " + t.item + " " + t.hp).toLowerCase().indexOf(q) >= 0;
+  }).sort(function (a, b) { return b.date - a.date; });
+  return {
+    from: r.from, to: r.to, count: rows.length,
+    total: rows.reduce(function (s, t) { return s + t.total; }, 0),
+    rows: rows.slice(0, 1000).map(function (t) {
+      return { nota: t.nota, waktu: t.date.toISOString(), pasien: t.pasien, item: t.item, total: t.total, subtotal: t.subtotal, diskon: t.diskon, metode: t.metode, dibayar: t.dibayar, kembalian: t.kembalian, catatan: t.catatan, hp: t.hp, petugas: t.petugas };
+    }),
+    truncated: rows.length > 1000,
+  };
+}
+
+/** Rekap untuk rentang tanggal: total, per hari, per kategori, per metode, dan item terlaris. */
+function report_(p) {
+  const r = range_(p);
+  const inR = function (d) { const k = ymd_(d); return k >= r.from && k <= r.to; };
+  const tx = readTxRows_().filter(function (t) { return inR(t.date); });
+  const detail = readDetailRows_().filter(function (d) { return inR(d.date); });
+  const withDetail = {};
+  detail.forEach(function (d) { withDetail[d.nota] = true; });
+
+  const days = {};
+  // Semua tanggal di rentang muncul, termasuk hari tanpa transaksi.
+  for (let d = new Date(r.from + "T12:00:00"), end = new Date(r.to + "T12:00:00"), guard = 0; d <= end && guard < 400; d.setDate(d.getDate() + 1), guard++) {
+    days[Utilities.formatDate(d, "UTC", "yyyy-MM-dd")] = { tanggal: Utilities.formatDate(d, "UTC", "yyyy-MM-dd"), transaksi: 0, pendapatan: 0, tindakan: 0, obat: 0, diskon: 0 };
+  }
+  const metode = { Tunai: 0, QRIS: 0, Transfer: 0, Debit: 0 };
+  let totalDiskon = 0;
+  tx.forEach(function (t) {
+    const day = days[ymd_(t.date)];
+    if (day) { day.transaksi += 1; day.pendapatan += t.total; day.diskon += t.diskon; }
+    totalDiskon += t.diskon;
+    metode[APP.metode.indexOf(t.metode) >= 0 ? t.metode : "Tunai"] += t.total;
+    if (!withDetail[t.nota] && day) day.obat += t.subtotal; // nota lama tanpa detail
+  });
+  const items = {};
+  detail.forEach(function (d) {
+    const day = days[ymd_(d.date)];
+    if (day) day[d.kat === "Tindakan" ? "tindakan" : "obat"] += d.subtotal;
+    const k = d.kat + "|" + d.nama + "|" + d.satuan;
+    const it = items[k] || (items[k] = { nama: d.nama, satuan: d.satuan, kat: d.kat, qty: 0, pendapatan: 0 });
+    it.qty += d.qty; it.pendapatan += d.subtotal;
+  });
+  const dayList = Object.keys(days).sort().map(function (k) { return days[k]; });
+  const sum = function (key) { return dayList.reduce(function (s, d) { return s + d[key]; }, 0); };
+  return {
+    from: r.from, to: r.to,
+    transaksi: tx.length, pendapatan: tx.reduce(function (s, t) { return s + t.total; }, 0), diskon: totalDiskon,
+    tindakan: sum("tindakan"), obat: sum("obat"),
+    metode: metode,
+    days: dayList,
+    items: Object.keys(items).map(function (k) { return items[k]; }).sort(function (a, b) { return b.pendapatan - a.pendapatan; }).slice(0, 50),
+  };
+}
+
+function dashboard_() {
+  const now = new Date();
+  const today = ymd_(now);
+  const yest = ymd_(new Date(now.getTime() - 86400000));
+  const from14 = ymd_(new Date(now.getTime() - 13 * 86400000));
+  const rep = report_({ from: from14, to: today });
+  const todayRow = rep.days.filter(function (d) { return d.tanggal === today; })[0] || { transaksi: 0, pendapatan: 0 };
+  const yestRow = rep.days.filter(function (d) { return d.tanggal === yest; })[0] || { transaksi: 0, pendapatan: 0 };
+  const week = report_({ from: ymd_(new Date(now.getTime() - 6 * 86400000)), to: today });
+  const recent = listTx_({ from: from14, to: today }).rows.slice(0, 6);
+  return { today: today, todayRow: todayRow, yestRow: yestRow, days: rep.days, metode: week.metode, top: week.items.slice(0, 5), week: { transaksi: week.transaksi, pendapatan: week.pendapatan }, recent: recent };
+}
+
+// ======================= cetak =======================
+
+/** Tautan sekali pakai (10 menit) ke halaman struk di tab baru, untuk dipakai di Google Sites. */
+function printLink_(nota) {
+  const n = String(nota || "");
+  if (!/^MM-\d{6}-\d{3,}$/.test(n) && !/^[A-Za-z0-9-]{4,40}$/.test(n)) throw err_("BAD", "Nomor nota tidak valid.");
+  const tx = receiptData_(n);
+  if (!tx) throw err_("NOT_FOUND", "Nota tidak ditemukan.");
+  const code = Utilities.getUuid().replace(/-/g, "");
+  CacheService.getScriptCache().put("p_" + code, JSON.stringify(tx), 600);
+  return { url: ScriptApp.getService().getUrl() + "?view=print&code=" + code };
+}
+
+function receiptData_(nota) {
+  const cached = CacheService.getScriptCache().get("nota_" + nota);
+  if (cached) return JSON.parse(cached);
+  const t = readTxRows_().filter(function (x) { return x.nota === nota; })[0];
+  if (!t) return null;
+  const items = readDetailRows_().filter(function (d) { return d.nota === nota; }).map(function (d) { return { nama: d.nama, satuan: d.satuan, kat: d.kat, harga: d.harga, qty: d.qty }; });
+  return { nota: t.nota, waktu: t.date.toISOString(), pasien: t.pasien, hp: t.hp, catatan: t.catatan, items: items, itemText: items.length ? "" : t.item, subtotal: t.subtotal, diskon: t.diskon, total: t.total, metode: t.metode, dibayar: t.dibayar, kembalian: t.kembalian };
+}
+
+function printPage_(code) {
+  const raw = /^[a-f0-9]{32}$/.test(String(code || "")) ? CacheService.getScriptCache().get("p_" + code) : null;
+  const t = HtmlService.createTemplateFromFile("Print");
+  t.tx = raw ? JSON.parse(raw) : null;
+  t.settings = settings_();
+  t.tz = tz_();
+  return t.evaluate().setTitle("Kwitansi").addMetaTag("viewport", "width=device-width, initial-scale=1")
+    .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
+}
+
+/** Dipakai Print.html untuk format angka dan tanggal. */
+function rp_(n) {
+  return "Rp" + String(Math.round(Number(n) || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+}
+function when_(iso, tz) {
+  return Utilities.formatDate(new Date(iso), tz, "dd/MM/yyyy HH:mm");
+}
+</script>
+<script>document.addEventListener("DOMContentLoaded", function () { setTimeout(__MM_BOOT, 0); });</script>
+</body>
+</html>

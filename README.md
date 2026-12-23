@@ -8,7 +8,9 @@ Aplikasi kasir untuk Klinik Mata Mila Medika, Bireuen. Kasir memilih obat dan ti
 |---|---|---|
 | ![Kasir](docs/img/kasir.jpg) | ![Rekap](docs/img/rekap.jpg) | ![HP](docs/img/mobile.jpg) |
 
-**Unduh template database:** [`template/mila-medika-database.xlsx`](template/mila-medika-database.xlsx)
+**Coba demo:** [medika.kadaferhidup.my.id](https://medika.kadaferhidup.my.id) (PIN admin `2468`, kasir `1357`) · **Unduh template database:** [`template/mila-medika-database.xlsx`](template/mila-medika-database.xlsx)
+
+> Demo menjalankan `src/Code.gs` yang sama persis di browser, dengan tiruan layanan Google. Datanya tersimpan di browser pengunjung saja, tidak ke spreadsheet. Versi untuk klinik berjalan di Google Apps Script (lihat *Cara pasang*).
 
 ## Fitur
 
@@ -50,7 +52,8 @@ Penjelasan lengkap, cara memastikan, dan langkah menempel: [docs/GOOGLE-SITES.md
 | `src/appsscript.json` | Pengaturan proyek (zona waktu Asia/Jakarta, web app) |
 | `template/mila-medika-database.xlsx` | Template spreadsheet: lembar Petunjuk, Ringkasan (rumus otomatis), Transaksi, Detail, Rekap Harian, dan Menu berisi 76 obat dan tindakan |
 | `docs/GOOGLE-SITES.md` | Masalah Google Sites dan solusinya |
-| `dev/` | Alat uji lokal dan pembuat template (tidak perlu diunggah ke Apps Script) |
+| `docs/index.html` | Demo untuk GitHub Pages, dibuat oleh `dev/build-demo.js` dari `src/` |
+| `dev/` | Alat uji lokal, pembuat demo, dan pembuat template (tidak perlu diunggah ke Apps Script) |
 
 ## Cara pasang (sekitar 10 menit)
 
@@ -67,7 +70,7 @@ Penjelasan lengkap, cara memastikan, dan langkah menempel: [docs/GOOGLE-SITES.md
    - *Jalankan sebagai*: **Saya**
    - *Yang memiliki akses*: **Siapa saja**
    - Klik **Terapkan**, izinkan akses yang diminta Google, lalu salin **URL aplikasi web** (berakhiran `/exec`).
-8. Buka URL itu. Masukkan PIN apa saja, lalu buat **PIN admin** dan **PIN kasir** (4–8 angka, harus berbeda). Lembar `Transaksi`, `Detail`, `Rekap Harian`, dan `Menu` dibuat otomatis.
+8. **Langsung** buka URL itu (sebelum dibagikan ke siapa pun, karena orang pertama yang membuka link inilah yang membuat PIN). Masukkan PIN apa saja, lalu buat **PIN admin** dan **PIN kasir** (4–8 angka, harus berbeda). Lembar `Transaksi`, `Detail`, `Rekap Harian`, dan `Menu` dibuat otomatis.
 
 > "Siapa saja" berarti halaman bisa dibuka tanpa akun Google, tetapi semua data tetap dikunci PIN di server. Tanpa PIN yang benar, tidak ada data yang bisa dibaca atau ditulis. PIN disimpan dalam bentuk hash, bukan teks asli. Setelah 10 kali salah PIN, login dikunci 5 menit.
 
@@ -114,6 +117,16 @@ node dev/gas-dev.js src 8810      # menjalankan proyek dengan tiruan layanan Goo
 python3 dev/e2e.py                # uji alur lengkap di Chrome (perlu Playwright)
 python3 dev/shots.py              # foto layar untuk README (jalankan setelah server lokal hidup)
 python3 dev/make_template.py template/mila-medika-database.xlsx   # buat ulang template dari src/DefaultMenu.gs
+node dev/build-demo.js            # buat ulang demo docs/index.html setelah mengubah src/
 ```
 
 Uji mencakup: pembuatan PIN, login admin dan kasir, simpan nota dengan harga dari server, nota kembar ditolak, internet putus lalu tersambung lagi, rekap harian, dashboard, daftar nota, ekspor CSV, ubah harga menu, sesi kedaluwarsa, data lama 6 kolom, dan teks berbahaya di nama pasien yang tampil sebagai teks biasa.
+
+## Demo di domain sendiri
+
+GitHub Pages menyajikan folder `docs/` dengan domain `medika.kadaferhidup.my.id` (file `docs/CNAME`).
+
+1. Di DNS domain (DomaiNesia): tambah record **CNAME**, nama `medika`, nilai `kadaferhidup.github.io`.
+2. Di GitHub: **Settings → Pages → Source: Deploy from a branch → main / docs**, isi *Custom domain* `medika.kadaferhidup.my.id`, lalu centang **Enforce HTTPS** setelah sertifikatnya siap.
+
+Setiap kali `src/` berubah, jalankan `node dev/build-demo.js` dan commit `docs/index.html`.

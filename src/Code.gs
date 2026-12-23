@@ -308,7 +308,7 @@ function saveMenuItem_(p) {
   const harga = money_(p.harga);
   if (!nama) throw err_("BAD_MENU", "Nama item wajib diisi.");
   if (harga <= 0) throw err_("BAD_MENU", "Harga harus lebih dari 0.");
-  const row = [null, text_(nama, 100), text_(p.satuan || "-", 60), p.kat === "Tindakan" ? "Tindakan" : "Obat", harga, p.aktif !== false];
+  const row = [null, text_(nama, 100), text_(p.satuan || "-", 60), p.kat === "Tindakan" ? "Tindakan" : "Obat", harga, p.aktif !== false && p.aktif !== "false"];
   const lock = LockService.getScriptLock();
   lock.waitLock(15000);
   try {
@@ -317,6 +317,8 @@ function saveMenuItem_(p) {
       const hit = sh.getRange("A:A").createTextFinder(String(p.id)).matchEntireCell(true).findNext();
       if (!hit || hit.getRow() < 2) throw err_("NOT_FOUND", "Item menu tidak ditemukan.");
       row[0] = String(p.id);
+      // Tanpa nilai Aktif dari aplikasi, pertahankan nilai di sheet (item yang disembunyikan tetap tersembunyi).
+      if (p.aktif === undefined) row[5] = sh.getRange(hit.getRow(), 6).getValues()[0][0] !== false && String(sh.getRange(hit.getRow(), 6).getValues()[0][0]).toUpperCase() !== "FALSE";
       sh.getRange(hit.getRow(), 1, 1, row.length).setValues([row]);
     } else {
       row[0] = "m" + new Date().getTime().toString(36) + Math.floor(Math.random() * 1296).toString(36);
@@ -390,8 +392,11 @@ function saveTx_(p, role) {
     if (shTx.getLastRow() > 1) {
       const hit = shTx.getRange(1, 14, shTx.getLastRow(), 1).createTextFinder(ref).matchEntireCell(true).findNext();
       if (hit) {
-        const row = shTx.getRange(hit.getRow(), 1, 1, APP.txHeader.length).getValues()[0];
-        return { nota: String(row[0]), total: Number(row[4]), duplicate: true };
+        // Nota ini sudah tersimpan (cache sudah kedaluwarsa): kembalikan rincian lengkapnya supaya kwitansi tetap bisa dicetak.
+        const notaLama = String(shTx.getRange(hit.getRow(), 1).getValues()[0][0]);
+        const lama = receiptData_(notaLama) || { nota: notaLama, items: [] };
+        lama.duplicate = true;
+        return lama;
       }
     }
     const now = new Date();
