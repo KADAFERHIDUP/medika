@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <base target="_top">
+  <meta charset="utf-8">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <?!= include('Styles'); ?>
+</head>
+<body>
+  <!-- ================= MASUK ================= -->
+  <section class="login" id="v-login">
+    <div class="card">
+      <svg width="46" height="46" viewBox="0 0 46 46" aria-hidden="true"><use href="#logo"/></svg>
+      <div id="login-box">
+        <h1><?= settings.nama ?></h1>
+        <p>Masukkan PIN kasir atau PIN admin.</p>
+        <form id="login-form" autocomplete="off">
+          <label class="sr" for="pin">PIN</label>
+          <input class="pin num" id="pin" type="password" inputmode="numeric" maxlength="8" autocomplete="current-password" placeholder="••••" required>
+          <button class="btn btn-dark btn-lg btn-w" type="submit">Masuk</button>
+          <p class="msg err" id="login-msg" role="alert"></p>
+        </form>
+      </div>
+      <div id="setup-box" hidden>
+        <h1>Siapkan <?= settings.nama ?></h1>
+        <p>Pertama kali dipakai. Buat dua PIN: PIN admin untuk mengatur harga dan melihat semua rekap, PIN kasir untuk petugas di meja kasir.</p>
+        <form id="setup-form" autocomplete="off">
+          <label class="f">PIN admin (4–8 angka)<input class="num" id="pin-admin" type="password" inputmode="numeric" maxlength="8" autocomplete="new-password" required></label>
+          <label class="f">PIN kasir (4–8 angka, beda dari PIN admin)<input class="num" id="pin-kasir" type="password" inputmode="numeric" maxlength="8" autocomplete="new-password" required></label>
+          <button class="btn btn-dark btn-lg btn-w" type="submit">Simpan dan mulai</button>
+          <p class="msg err" id="setup-msg" role="alert"></p>
+        </form>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= APLIKASI ================= -->
+  <div class="shell" id="v-app" hidden>
+    <div class="frame">
+      <header class="top">
+        <div class="brand"><svg width="38" height="38" viewBox="0 0 46 46" aria-hidden="true"><use href="#logo"/></svg><span id="brand-name"><?= settings.nama ?></span></div>
+        <nav class="nav" aria-label="Halaman">
+          <button type="button" data-view="dash" aria-current="page">Dashboard</button>
+          <button type="button" data-view="kasir">Kasir</button>
+          <button type="button" data-view="rekap">Rekap</button>
+          <button type="button" data-view="menu" data-admin>Obat & Tindakan</button>
+          <button type="button" data-view="set" data-admin>Pengaturan</button>
+        </nav>
+        <div class="who">
+          <span class="chip" id="sync" title="Status penyimpanan"><i></i><span id="sync-text">Tersambung</span></span>
+          <button class="circle" type="button" data-act="logout" title="Keluar" aria-label="Keluar">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l5-5-5-5M15 12H4"/></svg>
+          </button>
+        </div>
+      </header>
+
+      <!-- ---------- dashboard ---------- -->
+      <section id="v-dash">
+        <h1 class="greet"><span id="greet-hello">Selamat pagi</span> <span id="greet-role">Admin</span></h1>
+        <p class="sub" id="greet-date"></p>
+        <div class="grid-dash">
+          <div class="card">
+            <div class="card-h"><h2>Pendapatan hari ini</h2><span class="badge" id="d-delta">–</span></div>
+            <div class="big num" id="d-rev">Rp0</div>
+            <div class="meta"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 19h16M7 15l4-4 3 3 5-6"/></svg><span id="d-yest">Kemarin Rp0</span></div>
+          </div>
+          <div class="card">
+            <div class="card-h"><h2>Nota hari ini</h2><span class="badge" id="d-avg-badge">rata-rata</span></div>
+            <div class="big num" id="d-count">0</div>
+            <div class="meta"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg><span id="d-avg">Rata-rata Rp0 per nota</span></div>
+          </div>
+          <div class="card">
+            <div class="card-h"><h2>7 hari terakhir</h2><span class="badge" id="d-week-n">0 nota</span></div>
+            <div class="big num" id="d-week">Rp0</div>
+            <div class="meta"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg><span>Termasuk hari ini</span></div>
+          </div>
+          <div class="card cta">
+            <div><h2>Pasien berikutnya?</h2><p>Buat kwitansi baru. Setiap nota langsung masuk ke spreadsheet dan rekap harian.</p></div>
+            <button class="btn btn-lime btn-lg btn-w" type="button" data-view="kasir">Buka kasir</button>
+          </div>
+
+          <div class="card span-3">
+            <div class="card-h">
+              <div><h2>Pendapatan 14 hari</h2><small>Per hari, dipisah tindakan dan obat</small></div>
+              <div class="legend"><span><i style="background:#5fa516"></i>Tindakan</span><span><i style="background:#6e78ff"></i>Obat</span></div>
+            </div>
+            <div class="chart" id="chart-days"></div>
+          </div>
+          <div class="card">
+            <div class="card-h"><div><h2>Cara bayar</h2><small>7 hari terakhir</small></div></div>
+            <div class="donut-wrap" id="donut"></div>
+            <div class="mlist" id="mlist"></div>
+          </div>
+
+          <div class="card span-2">
+            <div class="card-h"><div><h2>Paling sering terjual</h2><small>7 hari terakhir, menurut pendapatan</small></div></div>
+            <div class="list" id="d-top"></div>
+          </div>
+          <div class="card span-2">
+            <div class="card-h"><div><h2>Nota terakhir</h2><small>Klik untuk cetak ulang</small></div><button class="circle" type="button" data-view="rekap" aria-label="Lihat semua di Rekap"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m9 6 6 6-6 6"/></svg></button></div>
+            <div class="list" id="d-recent"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ---------- kasir ---------- -->
+      <section id="v-kasir" hidden>
+        <div class="kasir">
+          <div class="row" style="gap:18px">
+            <div class="card">
+              <div class="card-h"><div><h2>Pasien</h2><small>Nama boleh dikosongkan, tercatat sebagai Pasien Umum</small></div></div>
+              <div class="row c3">
+                <label class="f">Nama pasien<input id="p-nama" maxlength="100" autocomplete="off" placeholder="Contoh: Bpk. Ahmad"></label>
+                <label class="f">No. RM / HP<input id="p-hp" maxlength="40" inputmode="tel" autocomplete="off" placeholder="0812…"></label>
+                <label class="f">Catatan / aturan pakai<input id="p-catatan" maxlength="300" autocomplete="off" placeholder="Contoh: tetes 3x1 mata kanan"></label>
+              </div>
+            </div>
+            <div class="card">
+              <div class="tools">
+                <div class="search">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+                  <label class="sr" for="q">Cari obat atau tindakan</label>
+                  <input id="q" type="search" autocomplete="off" placeholder="Cari obat atau tindakan…">
+                </div>
+                <div class="seg" role="group" aria-label="Kategori">
+                  <button type="button" data-cat="Semua" aria-pressed="true">Semua</button>
+                  <button type="button" data-cat="Tindakan" aria-pressed="false">Tindakan</button>
+                  <button type="button" data-cat="Obat" aria-pressed="false">Obat</button>
+                </div>
+              </div>
+              <div class="catalog" id="catalog"></div>
+              <div class="custom">
+                <label class="f">Item lain (tidak ada di daftar)<input id="c-nama" maxlength="100" autocomplete="off" placeholder="Nama item"></label>
+                <label class="f">Harga (Rp)<input id="c-harga" inputmode="numeric" autocomplete="off" placeholder="0"></label>
+                <label class="f">Jenis<select id="c-kat"><option>Obat</option><option>Tindakan</option></select></label>
+                <button class="btn btn-o" type="button" data-act="add-custom">Tambah</button>
+              </div>
+            </div>
+          </div>
+
+          <aside class="side" id="cart">
+            <div class="card rc-card">
+              <div class="card-h" style="margin-bottom:12px"><div><h2>Kwitansi</h2><small class="nota">Nomor nota dibuat saat disimpan</small></div><span class="badge" id="cart-count">0 item</span></div>
+              <ul class="lines" id="lines"></ul>
+              <div style="padding-top:10px">
+                <div class="sumr"><span>Subtotal</span><span class="num" id="subtotal">Rp0</span></div>
+                <div class="sumr"><label for="diskon">Diskon (Rp)</label><input class="num" id="diskon" inputmode="numeric" autocomplete="off" placeholder="0"></div>
+                <div class="total"><span>Total</span><b class="num" id="total">Rp0</b></div>
+              </div>
+              <div class="pay">
+                <div class="seg" role="group" aria-label="Cara bayar" id="metode">
+                  <button type="button" data-metode="Tunai" aria-pressed="true">Tunai</button>
+                  <button type="button" data-metode="QRIS" aria-pressed="false">QRIS</button>
+                  <button type="button" data-metode="Transfer" aria-pressed="false">Transfer</button>
+                  <button type="button" data-metode="Debit" aria-pressed="false">Debit</button>
+                </div>
+                <div class="row" id="cash" style="gap:8px">
+                  <label class="f">Uang diterima (Rp) <span class="hint">kosongkan kalau uang pas</span><input class="num" id="dibayar" inputmode="numeric" autocomplete="off" placeholder="0"></label>
+                  <div class="quick" id="quick"></div>
+                  <div class="change" id="change"><span>Kembalian</span><span class="num" id="kembalian">Rp0</span></div>
+                </div>
+              </div>
+              <div class="acts">
+                <button class="btn btn-dark btn-lg btn-w" type="button" data-act="save-print">Simpan & cetak</button>
+                <div class="two">
+                  <button class="btn btn-o" type="button" data-act="save">Simpan saja</button>
+                  <button class="btn btn-o" type="button" data-act="wa" id="wa-btn">Salin untuk WA</button>
+                </div>
+                <button class="btn btn-o btn-s" type="button" data-act="reset">Kosongkan kwitansi</button>
+                <p class="msg" id="cart-msg" role="status" aria-live="polite"></p>
+              </div>
+            </div>
+          </aside>
+        </div>
+        <div class="mbar"><div><small id="mbar-n">0 item</small><b class="num" id="mbar-total">Rp0</b></div><button class="btn btn-dark" type="button" data-act="to-cart">Lihat kwitansi</button></div>
+      </section>
+
+      <!-- ---------- rekap ---------- -->
+      <section id="v-rekap" hidden>
+        <div class="page-h">
+          <div><h1>Rekap</h1><p id="r-range-text">Hari ini</p></div>
+          <div class="seg" role="group" aria-label="Tampilan rekap">
+            <button type="button" data-rtab="harian" aria-pressed="true">Per hari</button>
+            <button type="button" data-rtab="item" aria-pressed="false">Per item</button>
+            <button type="button" data-rtab="nota" aria-pressed="false">Daftar nota</button>
+          </div>
+        </div>
+        <div class="filters">
+          <div class="seg" role="group" aria-label="Rentang cepat">
+            <button type="button" data-quick="today" aria-pressed="true">Hari ini</button>
+            <button type="button" data-quick="7" aria-pressed="false">7 hari</button>
+            <button type="button" data-quick="month" aria-pressed="false">Bulan ini</button>
+            <button type="button" data-quick="lastmonth" aria-pressed="false">Bulan lalu</button>
+          </div>
+          <label class="f">Dari<input id="r-from" type="date"></label>
+          <label class="f">Sampai<input id="r-to" type="date"></label>
+          <label class="f grow" id="r-q-wrap" hidden>Cari<input id="r-q" type="search" placeholder="Pasien, nota, atau item…" autocomplete="off"></label>
+          <button class="btn btn-o" type="button" data-act="csv">Export CSV</button>
+          <button class="btn btn-o" type="button" data-act="open-sheet" data-admin>Buka spreadsheet</button>
+        </div>
+        <div class="stats">
+          <div class="stat"><small>Pendapatan</small><b class="num" id="r-rev">Rp0</b></div>
+          <div class="stat"><small>Nota</small><b class="num" id="r-n">0</b></div>
+          <div class="stat"><small>Tindakan</small><b class="num" id="r-tind">Rp0</b></div>
+          <div class="stat"><small>Obat</small><b class="num" id="r-obat">Rp0</b></div>
+          <div class="stat"><small>Diskon diberikan</small><b class="num" id="r-disc">Rp0</b></div>
+        </div>
+        <div class="card">
+          <div class="tbl" id="r-table"></div>
+        </div>
+      </section>
+
+      <!-- ---------- menu ---------- -->
+      <section id="v-menu" hidden>
+        <div class="page-h"><div><h1>Obat & Tindakan</h1><p>Harga di sini dipakai semua perangkat kasir dan dihitung ulang di server saat nota disimpan.</p></div></div>
+        <div class="card" style="margin-bottom:18px">
+          <div class="card-h"><h2 id="m-title">Tambah item</h2></div>
+          <form class="menu-form" id="m-form" autocomplete="off">
+            <input type="hidden" id="m-id">
+            <label class="f">Nama<input id="m-nama" maxlength="100" required placeholder="Misal: Polydex"></label>
+            <label class="f">Varian / satuan<input id="m-satuan" maxlength="60" placeholder="Misal: Botol"></label>
+            <label class="f">Jenis<select id="m-kat"><option>Obat</option><option>Tindakan</option></select></label>
+            <label class="f">Harga (Rp)<input id="m-harga" inputmode="numeric" required placeholder="75.000"></label>
+            <div style="display:flex;gap:8px"><button class="btn btn-dark" type="submit" id="m-submit">Tambah</button><button class="btn btn-o" type="button" data-act="m-cancel" id="m-cancel" hidden>Batal</button></div>
+          </form>
+        </div>
+        <div class="card">
+          <div class="tools"><div class="search"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><label class="sr" for="m-q">Cari</label><input id="m-q" type="search" placeholder="Cari item…" autocomplete="off"></div><span class="hint" id="m-count"></span></div>
+          <div class="tbl" id="m-table"></div>
+        </div>
+      </section>
+
+      <!-- ---------- pengaturan ---------- -->
+      <section id="v-set" hidden>
+        <div class="page-h"><div><h1>Pengaturan</h1><p>Berlaku untuk semua perangkat yang membuka aplikasi ini.</p></div></div>
+        <div class="set-grid">
+          <div class="card">
+            <div class="card-h"><h2>Klinik dan kwitansi</h2></div>
+            <form id="set-form" autocomplete="off">
+              <label class="f">Nama klinik<input id="s-nama" maxlength="80" required></label>
+              <label class="f">Alamat<input id="s-alamat" maxlength="160"></label>
+              <label class="f">Telp / WA<input id="s-kontak" maxlength="60"></label>
+              <div class="row c2">
+                <label class="f">Ukuran kertas<select id="s-paper"><option value="80">Struk 80 mm</option><option value="58">Struk 58 mm</option><option value="A5">A5</option><option value="A4">A4</option></select></label>
+                <label class="f">Cara cetak<select id="s-print"><option value="tab">Buka tab struk (aman di Google Sites)</option><option value="direct">Langsung dari halaman ini</option></select></label>
+              </div>
+              <label class="f">Pesan di bawah kwitansi<input id="s-footer" maxlength="160"></label>
+              <div><button class="btn btn-dark" type="submit">Simpan</button></div>
+              <p class="msg" id="set-msg" role="status"></p>
+            </form>
+          </div>
+          <div class="row" style="gap:18px">
+            <div class="card">
+              <div class="card-h"><div><h2>Ganti PIN</h2><small>Kosongkan PIN yang tidak diganti</small></div></div>
+              <form id="pin-form" autocomplete="off">
+                <label class="f">PIN admin saat ini<input id="pc-cur" type="password" inputmode="numeric" maxlength="8" autocomplete="current-password" required></label>
+                <div class="row c2">
+                  <label class="f">PIN admin baru<input id="pc-admin" type="password" inputmode="numeric" maxlength="8" autocomplete="new-password"></label>
+                  <label class="f">PIN kasir baru<input id="pc-kasir" type="password" inputmode="numeric" maxlength="8" autocomplete="new-password"></label>
+                </div>
+                <div><button class="btn btn-dark" type="submit">Ganti PIN</button></div>
+                <p class="msg" id="pin-msg" role="status"></p>
+              </form>
+            </div>
+            <div class="card">
+              <div class="card-h"><div><h2>Data</h2><small>Semua transaksi tersimpan di spreadsheet ini</small></div></div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap">
+                <button class="btn btn-o" type="button" data-act="open-sheet">Buka spreadsheet</button>
+                <button class="btn btn-o" type="button" data-act="rebuild">Hitung ulang Rekap Harian</button>
+              </div>
+              <p class="msg" id="data-msg" role="status"></p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <div id="toast" role="status" aria-live="polite"></div>
+  <div id="print-area"></div>
+
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="logo" viewBox="0 0 46 46">
+      <path d="M5 23c4.5-8 10.6-12 18-12s13.5 4 18 12c-4.5 8-10.6 12-18 12S9.5 31 5 23Z" fill="#6e78ff"/>
+      <circle cx="23" cy="23" r="7.5" fill="#fff"/>
+      <circle cx="23" cy="23" r="3.6" fill="#1f2633"/>
+    </symbol>
+  </svg>
+
+  <?!= include('App'); ?>
+</body>
+</html>

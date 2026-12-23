@@ -1,0 +1,759 @@
+<script>
+"use strict";
+(function () {
+  // ======================= dasar =======================
+  const $ = (id) => document.getElementById(id);
+  const fmt = new Intl.NumberFormat("id-ID");
+  const rp = (n) => "Rp" + fmt.format(Math.round(Number(n) || 0));
+  const intOf = (s) => { const n = parseInt(String(s == null ? "" : s).replace(/[^\d]/g, ""), 10); return isFinite(n) ? n : 0; };
+  const pad = (n) => String(n).padStart(2, "0");
+  const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  const fmtDT = (iso) => new Date(iso).toLocaleString("id-ID", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
+  const fmtDay = (s) => new Date(s + "T12:00:00").toLocaleDateString("id-ID", { weekday: "short", day: "numeric", month: "short" });
+  const shortRp = (n) => n >= 1e6 ? (n / 1e6).toLocaleString("id-ID", { maximumFractionDigits: 1 }) + " jt" : n >= 1e3 ? Math.round(n / 1e3) + " rb" : String(n);
+
+  function el(tag, attrs, ...kids) {
+    const e = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs || {})) {
+      if (v == null || v === false) continue;
+      if (k === "class") e.className = v;
+      else if (k === "text") e.textContent = v;
+      else if (k === "style") e.setAttribute("style", v);
+      else if (k.startsWith("data-") || k.startsWith("aria-") || ["type", "title", "colspan", "role"].includes(k)) e.setAttribute(k, v === true ? "" : v);
+      else e[k] = v;
+    }
+    for (const kid of kids.flat()) if (kid != null && kid !== false) e.append(kid.nodeType ? kid : String(kid));
+    return e;
+  }
+  const NS = "http://www.w3.org/2000/svg";
+  function sv(tag, attrs, ...kids) {
+    const e = document.createElementNS(NS, tag);
+    for (const [k, v] of Object.entries(attrs || {})) if (v != null) e.setAttribute(k, v);
+    for (const kid of kids.flat()) if (kid != null) e.append(kid.nodeType ? kid : document.createTextNode(String(kid)));
+    return e;
+  }
+
+  let toastTimer = 0;
+  function toast(msg, isErr) {
+    const t = $("toast");
+    t.textContent = msg;
+    t.className = "show" + (isErr ? " err" : "");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { t.className = ""; }, 3400);
+  }
+
+  // Penyimpanan browser bisa diblokir di dalam Google Sites; semua akses dibungkus try.
+  const store = {
+    get(k) { try { return JSON.parse(sessionStorage.getItem(k)); } catch (e) { return null; } },
+    set(k, v) { try { sessionStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* tidak tersedia */ } },
+    del(k) { try { sessionStorage.removeItem(k); } catch (e) { /* tidak tersedia */ } },
+  };
+
+  // ======================= panggilan server =======================
+  function call(fn, ...args) {
+    return new Promise((resolve, reject) => {
+      google.script.run
+        .withSuccessHandler((res) => {
+          if (res && res.ok) return resolve(res.data);
+          const e = new Error((res && res.message) || "Gagal.");
+          e.code = res && res.code;
+          reject(e);
+        })
+        .withFailureHandler((err) => {
+          const e = new Error("Tidak tersambung ke server. Periksa internet lalu coba lagi.");
+          e.code = "NETWORK";
+          e.cause = err;
+          reject(e);
+        })[fn](...args);
+    });
+  }
+  async function api(action, payload) {
+    try {
+      return await call("api", state.token, action, payload || {});
+    } catch (e) {
+      if (e.code === "SESSION") { logout(true); toast("Sesi berakhir. Masuk lagi.", true); }
+      throw e;
+    }
+  }
+
+  // ======================= keadaan =======================
+  const state = {
+    token: null, role: null, settings: null, menu: [],
+    cart: [], metode: "Tunai", cat: "Semua", ref: newRef(), saving: false,
+    pending: store.get("mm_pending") || [],
+    rtab: "harian", rquick: "today", rdata: null, ldata: null,
+  };
+  function newRef() {
+    const b = crypto.getRandomValues(new Uint8Array(12));
+    return "r" + Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
+  }
+
+  // ======================= masuk =======================
+  function showApp() {
+    $("v-login").hidden = true;
+    $("v-app").hidden = false;
+    document.querySelectorAll("[data-admin]").forEach((n) => { n.hidden = state.role !== "admin"; });
+    $("greet-role").textContent = state.role === "admin" ? "Admin" : "Kasir";
+    applySettings();
+    syncChip();
+  }
+  function logout(silent) {
+    if (!silent && state.token) api("logout").catch(() => {});
+    state.token = null; state.role = null;
+    store.del("mm_session");
+    $("v-app").hidden = true;
+    $("v-login").hidden = false;
+    $("setup-box").hidden = true;
+    $("login-box").hidden = false;
+    $("pin").value = "";
+    $("pin").focus();
+  }
+
+  $("login-form").addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const btn = ev.submitter || ev.target.querySelector("button");
+    $("login-msg").textContent = "";
+    btn.disabled = true;
+    try {
+      const r = await call("login", $("pin").value);
+      if (r.setup) { $("login-box").hidden = true; $("setup-box").hidden = false; $("pin-admin").focus(); return; }
+      await startSession(r);
+    } catch (e) {
+      $("login-msg").textContent = e.message;
+      $("pin").select();
+    } finally {
+      btn.disabled = false;
+    }
+  });
+  $("setup-form").addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const btn = ev.target.querySelector("button");
+    btn.disabled = true;
+    $("setup-msg").textContent = "";
+    try {
+      const r = await call("setupPins", $("pin-admin").value, $("pin-kasir").value);
+      await startSession(r);
+      toast("PIN tersimpan. Lembar Transaksi, Detail, Rekap Harian, dan Menu sudah disiapkan.");
+    } catch (e) {
+      $("setup-msg").textContent = e.message;
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  async function startSession(r) {
+    state.token = r.token; state.role = r.role; state.settings = r.settings;
+    store.set("mm_session", { token: r.token, role: r.role });
+    const boot = await api("bootstrap");
+    state.settings = boot.settings; state.menu = boot.menu;
+    showApp();
+    renderDash(boot.dashboard);
+    renderCatalog(); renderCart();
+    show("dash");
+    flushPending();
+  }
+
+  // ======================= navigasi =======================
+  function show(view) {
+    if ((view === "menu" || view === "set") && state.role !== "admin") return;
+    for (const v of ["dash", "kasir", "rekap", "menu", "set"]) $("v-" + v).hidden = v !== view;
+    document.querySelectorAll(".nav button").forEach((b) => {
+      if (b.dataset.view === view) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
+    });
+    if (view === "dash") refreshDash();
+    if (view === "rekap") loadRekap();
+    if (view === "menu") loadMenuAdmin();
+    if (view === "set") fillSettings();
+    if (view === "kasir") setTimeout(() => $("q").focus(), 50);
+    window.scrollTo(0, 0);
+  }
+
+  function applySettings() {
+    const s = state.settings;
+    $("brand-name").textContent = s.nama;
+  }
+
+  // ======================= dashboard =======================
+  async function refreshDash() {
+    try { renderDash(await api("dashboard")); } catch (e) { if (e.code !== "SESSION") toast(e.message, true); }
+  }
+
+  function renderDash(d) {
+    const h = new Date().getHours();
+    $("greet-hello").textContent = h < 11 ? "Selamat pagi" : h < 15 ? "Selamat siang" : h < 18 ? "Selamat sore" : "Selamat malam";
+    $("greet-date").textContent = new Date().toLocaleDateString("id-ID", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+    const t = d.todayRow, y = d.yestRow;
+    $("d-rev").textContent = rp(t.pendapatan);
+    $("d-yest").textContent = "Kemarin " + rp(y.pendapatan);
+    const delta = $("d-delta");
+    if (y.pendapatan > 0) {
+      const pct = Math.round(((t.pendapatan - y.pendapatan) / y.pendapatan) * 100);
+      delta.textContent = (pct >= 0 ? "+" : "") + pct + "%";
+      delta.className = "badge " + (pct >= 0 ? "up" : "down");
+    } else { delta.textContent = "hari ini"; delta.className = "badge"; }
+    $("d-count").textContent = fmt.format(t.transaksi);
+    $("d-avg").textContent = "Rata-rata " + rp(t.transaksi ? t.pendapatan / t.transaksi : 0) + " per nota";
+    $("d-avg-badge").textContent = y.transaksi ? `kemarin ${y.transaksi}` : "nota";
+    $("d-week").textContent = rp(d.week.pendapatan);
+    $("d-week-n").textContent = fmt.format(d.week.transaksi) + " nota";
+    barChart($("chart-days"), d.days);
+    donut(d.metode);
+    $("d-top").replaceChildren(...(d.top.length ? d.top.map((it, i) => el("div", { class: "li" },
+      el("span", { class: "n", text: String(i + 1) }),
+      el("div", {}, el("b", { text: it.nama }), el("small", { text: `${it.satuan} · ${it.kat} · ${fmt.format(it.qty)} terjual` })),
+      el("span", { class: "v num", text: rp(it.pendapatan) }))) : [el("p", { class: "empty", text: "Belum ada penjualan minggu ini." })]));
+    $("d-recent").replaceChildren(...(d.recent.length ? d.recent.map((r) => el("div", { class: "li", style: "cursor:pointer", "data-reprint": r.nota, title: "Cetak ulang " + r.nota },
+      el("span", { class: "n", text: (r.pasien || "?").trim().charAt(0).toUpperCase() || "?" }),
+      el("div", {}, el("b", { text: r.pasien }), el("small", { text: `${r.nota} · ${fmtDT(r.waktu)} · ${r.metode || "Tunai"}` })),
+      el("span", { class: "v num", text: rp(r.total) }))) : [el("p", { class: "empty", text: "Belum ada nota." })]));
+  }
+
+  /** Grafik batang berkelompok: tindakan (hijau) dan obat (periwinkle) per hari, dengan tooltip. */
+  function barChart(box, days) {
+    const W = 760, H = 300, L = 46, R = 8, T = 18, B = 32;
+    const max = Math.max(1, ...days.map((d) => Math.max(d.tindakan, d.obat)));
+    const step = Math.pow(10, Math.floor(Math.log10(max)));
+    const nice = Math.ceil(max / step) * step;
+    const ticks = [0, nice / 4, nice / 2, (nice * 3) / 4, nice];
+    const y = (v) => T + (H - T - B) * (1 - v / nice);
+    const cw = (W - L - R) / days.length;
+    const bw = Math.min(16, (cw - 10) / 2);
+    const svg = sv("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": "Pendapatan per hari, tindakan dan obat" });
+    const defs = sv("defs", {}, sv("pattern", { id: "hatch", width: 6, height: 6, patternUnits: "userSpaceOnUse", patternTransform: "rotate(45)" },
+      sv("rect", { width: 6, height: 6, fill: "#f1f1f3" }), sv("line", { x1: 0, y1: 0, x2: 0, y2: 6, stroke: "#d4d5da", "stroke-width": 2.5 })));
+    svg.append(defs);
+    const axis = sv("g", { class: "axis" });
+    ticks.forEach((v) => { axis.append(sv("line", { x1: L, x2: W - R, y1: y(v), y2: y(v) }), sv("text", { x: L - 8, y: y(v) + 4, "text-anchor": "end" }, shortRp(v))); });
+    svg.append(axis);
+    const today = ymd(new Date());
+    const barPath = (x, v) => {
+      const top = y(v), base = y(0), h = Math.max(0, base - top), r = Math.min(4, h);
+      return h <= 0 ? "" : `M${x},${base} V${top + r} Q${x},${top} ${x + r},${top} H${x + bw - r} Q${x + bw},${top} ${x + bw},${top + r} V${base} Z`;
+    };
+    days.forEach((d, i) => {
+      const cx = L + cw * i + cw / 2;
+      const g = sv("g");
+      if (d.tindakan + d.obat === 0) g.append(sv("rect", { x: cx - bw - 1, y: y(nice * 0.06), width: bw * 2 + 2, height: y(0) - y(nice * 0.06), rx: 4, fill: "url(#hatch)" }));
+      const p1 = barPath(cx - bw - 1, d.tindakan), p2 = barPath(cx + 1, d.obat);
+      if (p1) g.append(sv("path", { d: p1, fill: "#5fa516" }));
+      if (p2) g.append(sv("path", { d: p2, fill: "#6e78ff" }));
+      const lbl = new Date(d.tanggal + "T12:00:00");
+      g.append(sv("text", { x: cx, y: H - 10, "text-anchor": "middle", class: "xl", "font-weight": d.tanggal === today ? 700 : null }, i % 2 === days.length % 2 || days.length <= 8 || d.tanggal === today ? String(lbl.getDate()) : ""));
+      g.append(sv("rect", { class: "hit", x: L + cw * i, y: T, width: cw, height: H - T - B + 20, "data-i": i }));
+      svg.append(g);
+    });
+    const tip = el("div", { class: "tip", hidden: true });
+    box.replaceChildren(svg, tip);
+    const showTip = (i) => {
+      const d = days[i];
+      tip.replaceChildren(el("small", { text: fmtDay(d.tanggal) }), el("b", { class: "num", text: rp(d.pendapatan) }),
+        el("div", { class: "r" }, el("span", { text: "Tindakan" }), el("span", { class: "num", text: rp(d.tindakan) })),
+        el("div", { class: "r" }, el("span", { text: "Obat" }), el("span", { class: "num", text: rp(d.obat) })),
+        el("div", { class: "r" }, el("span", { text: "Nota" }), el("span", { class: "num", text: String(d.transaksi) })));
+      const rect = box.getBoundingClientRect();
+      const px = ((L + cw * i + cw / 2) / W) * rect.width;
+      const py = (y(Math.max(d.tindakan, d.obat, nice * 0.06)) / H) * rect.height - 10;
+      tip.style.left = Math.min(Math.max(px, 90), rect.width - 90) + "px";
+      tip.style.top = Math.max(py, 70) + "px";
+      tip.hidden = false;
+    };
+    svg.addEventListener("pointermove", (e) => { if (e.target.dataset && e.target.dataset.i) showTip(+e.target.dataset.i); });
+    svg.addEventListener("pointerleave", () => { tip.hidden = true; });
+  }
+
+  function donut(m) {
+    const order = ["Tunai", "QRIS", "Transfer", "Debit"];
+    const total = order.reduce((s, k) => s + (m[k] || 0), 0);
+    const lead = order.slice().sort((a, b) => (m[b] || 0) - (m[a] || 0))[0];
+    const share = total ? (m[lead] || 0) / total : 0;
+    const R = 80, C = 2 * Math.PI * R;
+    const svg = sv("svg", { viewBox: "0 0 200 200", width: 190, height: 190, role: "img", "aria-label": `${lead} ${Math.round(share * 100)} persen` },
+      sv("defs", {}, sv("pattern", { id: "hatch2", width: 6, height: 6, patternUnits: "userSpaceOnUse", patternTransform: "rotate(45)" },
+        sv("rect", { width: 6, height: 6, fill: "#f1f1f3" }), sv("line", { x1: 0, y1: 0, x2: 0, y2: 6, stroke: "#d4d5da", "stroke-width": 2.5 }))),
+      sv("circle", { cx: 100, cy: 100, r: R, fill: "none", stroke: "url(#hatch2)", "stroke-width": 26 }),
+      total ? sv("circle", { cx: 100, cy: 100, r: R, fill: "none", stroke: "#6e78ff", "stroke-width": 26, "stroke-dasharray": `${C * share} ${C}`, transform: "rotate(-90 100 100)", "stroke-linecap": share < 1 ? "round" : "butt" }) : null);
+    $("donut").replaceChildren(svg, el("div", { class: "c" }, el("b", { class: "num", text: total ? Math.round(share * 100) + "%" : "–" }), el("small", { text: total ? lead : "belum ada" })));
+    $("mlist").replaceChildren(...order.map((k) => el("div", { class: "mrow" }, el("span", { text: k }),
+      el("span", { class: "bar" }, el("i", { style: `width:${total ? ((m[k] || 0) / total) * 100 : 0}%` })),
+      el("span", { class: "num", text: rp(m[k] || 0) }))));
+  }
+
+  // ======================= kasir =======================
+  function groups() {
+    const q = $("q").value.trim().toLowerCase();
+    const map = new Map();
+    for (const m of state.menu) {
+      if (state.cat !== "Semua" && m.kat !== state.cat) continue;
+      if (q && !(m.nama + " " + m.satuan).toLowerCase().includes(q)) continue;
+      const k = m.kat + "|" + m.nama;
+      if (!map.has(k)) map.set(k, { nama: m.nama, kat: m.kat, items: [] });
+      map.get(k).items.push(m);
+    }
+    return [...map.values()].sort((a, b) => (a.kat === b.kat ? 0 : a.kat === "Tindakan" ? -1 : 1));
+  }
+  const qtyOf = (key) => { const c = state.cart.find((x) => x.key === key); return c ? c.qty : 0; };
+
+  function renderCatalog() {
+    const gs = groups();
+    const box = $("catalog");
+    if (!gs.length) { box.replaceChildren(el("p", { class: "empty", text: state.menu.length ? "Tidak ada yang cocok. Tambahkan sebagai item lain di bawah." : "Daftar obat dan tindakan masih kosong." })); return; }
+    box.replaceChildren(...gs.map((g) => el("div", { class: "grp" + (g.items.some((m) => qtyOf("m:" + m.id)) ? " has" : "") },
+      el("div", { class: "grp-h" }, el("b", { text: g.nama }), el("span", { class: "tag" + (g.kat === "Tindakan" ? " t" : ""), text: g.kat })),
+      el("div", { class: "vars" }, g.items.map((m) => {
+        const q = qtyOf("m:" + m.id);
+        return el("button", { type: "button", class: "var" + (q ? " on" : ""), "data-add": m.id, "aria-label": `Tambah ${m.nama} ${m.satuan} ${rp(m.harga)}` },
+          el("span", { text: m.satuan }), el("span", { class: "num", text: rp(m.harga) }), q ? el("span", { class: "q", text: String(q) }) : null);
+      })))));
+  }
+
+  function totals() {
+    const subtotal = state.cart.reduce((s, c) => s + c.harga * c.qty, 0);
+    const diskon = Math.min(intOf($("diskon").value), subtotal);
+    const total = subtotal - diskon;
+    const typed = intOf($("dibayar").value);
+    const dibayar = state.metode === "Tunai" ? (typed || total) : total;
+    return { subtotal, diskon, total, typed, dibayar, kembalian: Math.max(0, dibayar - total) };
+  }
+
+  function renderCart() {
+    const ul = $("lines");
+    if (!state.cart.length) ul.replaceChildren(el("li", { class: "empty", text: "Belum ada item. Pilih dari daftar obat dan tindakan." }));
+    else ul.replaceChildren(...state.cart.map((c) => el("li", { class: "line" },
+      el("div", {}, el("b", { text: c.nama }), el("small", { text: `${c.satuan} · ${rp(c.harga)}` })),
+      el("div", { class: "step" },
+        el("button", { type: "button", "data-dec": c.key, "aria-label": "Kurangi " + c.nama, text: "−" }),
+        el("input", { class: "num", value: String(c.qty), inputMode: "numeric", "data-qty": c.key, "aria-label": "Jumlah " + c.nama }),
+        el("button", { type: "button", "data-inc": c.key, "aria-label": "Tambah " + c.nama, text: "+" })),
+      el("span", { class: "s num", text: rp(c.harga * c.qty) }),
+      el("button", { type: "button", class: "x", "data-del": c.key, "aria-label": "Hapus " + c.nama, text: "×" }))));
+    renderTotals();
+  }
+
+  function renderTotals() {
+    const t = totals();
+    const n = state.cart.reduce((s, c) => s + c.qty, 0);
+    $("subtotal").textContent = rp(t.subtotal);
+    $("total").textContent = rp(t.total);
+    $("cart-count").textContent = n + " item";
+    $("mbar-n").textContent = n + " item";
+    $("mbar-total").textContent = rp(t.total);
+    $("cash").hidden = state.metode !== "Tunai";
+    const short = state.metode === "Tunai" && t.typed > 0 && t.typed < t.total;
+    $("change").className = "change" + (short ? " bad" : "");
+    $("change").firstChild.textContent = short ? "Kurang" : "Kembalian";
+    $("kembalian").textContent = short ? rp(t.total - t.typed) : rp(t.kembalian);
+    const opts = [];
+    if (t.total > 0) {
+      opts.push(t.total);
+      for (const s of [50000, 100000]) { const up = Math.ceil(t.total / s) * s; if (up > t.total && !opts.includes(up)) opts.push(up); }
+      for (const v of [100000, 200000, 500000, 1000000]) if (v > t.total && !opts.includes(v) && opts.length < 5) opts.push(v);
+    }
+    $("quick").replaceChildren(...opts.slice(0, 5).map((v, i) => el("button", { type: "button", "data-cash": String(v), text: i === 0 ? "Uang pas" : rp(v) })));
+    $("wa-btn").textContent = waNumber() ? "Kirim ke WA" : "Salin untuk WA";
+  }
+
+  function changed() {
+    $("cart-msg").textContent = "";
+    renderCart();
+    renderCatalog();
+  }
+  function addMenu(id) {
+    const m = state.menu.find((x) => x.id === id);
+    if (!m) return;
+    const key = "m:" + m.id;
+    const c = state.cart.find((x) => x.key === key);
+    if (c) c.qty = Math.min(999, c.qty + 1);
+    else state.cart.push({ key, id: m.id, nama: m.nama, satuan: m.satuan, kat: m.kat, harga: m.harga, qty: 1 });
+    changed();
+  }
+  function setQty(key, q) {
+    const c = state.cart.find((x) => x.key === key);
+    if (!c) return;
+    if (q <= 0) state.cart = state.cart.filter((x) => x.key !== key); else c.qty = Math.min(999, q);
+    changed();
+  }
+  function addCustom() {
+    const nama = $("c-nama").value.trim(), harga = intOf($("c-harga").value);
+    if (!nama) { toast("Isi nama item lain", true); return $("c-nama").focus(); }
+    if (harga <= 0) { toast("Isi harga item lain", true); return $("c-harga").focus(); }
+    state.cart.push({ key: "c:" + Date.now(), nama, satuan: "item lain", kat: $("c-kat").value, harga, qty: 1 });
+    $("c-nama").value = ""; $("c-harga").value = "";
+    changed();
+  }
+  function setMetode(m) {
+    state.metode = m;
+    document.querySelectorAll("#metode button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.metode === m)));
+    renderTotals();
+  }
+  function resetCart(ask) {
+    if (ask && state.cart.length && !confirm("Kosongkan kwitansi? Item yang belum disimpan akan hilang.")) return;
+    state.cart = [];
+    ["p-nama", "p-hp", "p-catatan", "diskon", "dibayar"].forEach((id) => { $(id).value = ""; });
+    state.ref = newRef();
+    setMetode("Tunai");
+    changed();
+  }
+
+  function payload() {
+    const t = totals();
+    return {
+      ref: state.ref,
+      pasien: $("p-nama").value.trim(), hp: $("p-hp").value.trim(), catatan: $("p-catatan").value.trim(),
+      items: state.cart.map((c) => (c.id ? { id: c.id, qty: c.qty } : { nama: c.nama, harga: c.harga, kat: c.kat, qty: c.qty })),
+      diskon: t.diskon, metode: state.metode, dibayar: state.metode === "Tunai" ? t.typed : 0,
+    };
+  }
+
+  async function save(andPrint) {
+    if (state.saving) return;
+    if (!state.cart.length) { toast("Pilih minimal satu item dulu.", true); return; }
+    const t = totals();
+    if (state.metode === "Tunai" && t.typed > 0 && t.typed < t.total) { toast(`Uang diterima kurang ${rp(t.total - t.typed)}.`, true); return; }
+    // Tab struk dibuka sekarang (masih dalam klik) supaya tidak diblokir sebagai popup.
+    const win = andPrint && state.settings.printMode === "tab" ? window.open("", "_blank") : null;
+    if (win) win.document.write("<p style='font:16px system-ui;padding:24px'>Menyiapkan kwitansi…</p>");
+    const p = payload();
+    state.saving = true;
+    document.querySelectorAll("[data-act=save],[data-act=save-print]").forEach((b) => { b.disabled = true; });
+    $("cart-msg").className = "msg"; $("cart-msg").textContent = "Menyimpan ke spreadsheet…";
+    try {
+      const tx = await api("saveTx", p);
+      $("cart-msg").className = "msg ok";
+      $("cart-msg").textContent = `Tersimpan sebagai ${tx.nota}${tx.duplicate ? " (sudah tersimpan sebelumnya)" : ""}.`;
+      toast(`Nota ${tx.nota} tersimpan · ${rp(tx.total)}`);
+      if (andPrint) await printNota(tx, win);
+      resetCart(false);
+      $("cart-msg").className = "msg ok";
+      $("cart-msg").textContent = `Nota terakhir: ${tx.nota} · ${rp(tx.total)}`;
+    } catch (e) {
+      if (win) win.close();
+      $("cart-msg").className = "msg err";
+      if (e.code === "NETWORK") {
+        // Simpan di antrean; dikirim ulang dengan ref yang sama, jadi tidak akan tercatat dua kali.
+        state.pending.push({ p, at: Date.now(), label: (p.pasien || "Pasien Umum") + " · " + rp(t.total) });
+        store.set("mm_pending", state.pending);
+        resetCart(false);
+        $("cart-msg").className = "msg err";
+        $("cart-msg").textContent = "Internet putus. Nota disimpan sementara dan dikirim otomatis saat tersambung.";
+        syncChip();
+      } else {
+        $("cart-msg").textContent = e.message;
+        if (e.code === "STALE_MENU") reloadMenu();
+      }
+    } finally {
+      state.saving = false;
+      document.querySelectorAll("[data-act=save],[data-act=save-print]").forEach((b) => { b.disabled = false; });
+    }
+  }
+
+  async function flushPending() {
+    if (!state.pending.length || !state.token) return syncChip();
+    syncChip("wait");
+    while (state.pending.length) {
+      try {
+        const tx = await api("saveTx", state.pending[0].p);
+        state.pending.shift();
+        store.set("mm_pending", state.pending);
+        toast(`Nota tertunda tersimpan: ${tx.nota}`);
+      } catch (e) {
+        if (e.code === "NETWORK" || e.code === "SESSION") break;
+        // Data tidak bisa disimpan (misalnya item sudah dihapus dari menu): beri tahu, jangan diam-diam hilang.
+        toast(`Nota tertunda gagal: ${e.message}`, true);
+        state.pending[0].error = e.message;
+        break;
+      }
+    }
+    syncChip();
+  }
+  function syncChip(forced) {
+    const chip = $("sync"), n = state.pending.length;
+    const st = forced || (n ? "wait" : "ok");
+    chip.className = "chip" + (st === "ok" ? "" : " " + st);
+    $("sync-text").textContent = st === "wait" ? (n ? `${n} nota menunggu` : "Menyimpan…") : "Tersambung";
+  }
+  window.addEventListener("online", flushPending);
+  setInterval(flushPending, 60000);
+
+  async function reloadMenu() {
+    try { state.menu = await api("menu"); renderCatalog(); } catch (e) { /* abaikan */ }
+  }
+
+  // ======================= cetak & WA =======================
+  async function printNota(txOrNota, win) {
+    const nota = typeof txOrNota === "string" ? txOrNota : txOrNota.nota;
+    if (state.settings.printMode === "direct" && typeof txOrNota !== "string") {
+      $("print-area").replaceChildren(receiptNode(txOrNota));
+      window.print();
+      return;
+    }
+    try {
+      const { url } = await api("printLink", { nota });
+      if (win && !win.closed) win.location.href = url;
+      else if (!window.open(url, "_blank")) toast("Browser memblokir tab baru. Izinkan popup untuk situs ini, lalu cetak dari Rekap.", true);
+    } catch (e) {
+      if (win) win.close();
+      toast(e.message, true);
+    }
+  }
+
+  function receiptNode(tx) {
+    const s = state.settings;
+    const kv = (k, v, b) => el("div", { style: "display:flex;justify-content:space-between;gap:8px" }, el("span", { text: k }), b ? el("b", { text: v }) : el("span", { text: v }));
+    const width = s.paper === "58" ? "54mm" : s.paper === "80" ? "74mm" : "150mm";
+    return el("div", { style: `width:${width};margin:0 auto;font:12.5px/1.45 Arial,sans-serif;color:#000` },
+      el("div", { style: "text-align:center;border-bottom:1px dashed #000;padding-bottom:8px;margin-bottom:8px" }, el("b", { style: "font-size:16px;display:block", text: s.nama }), s.alamat ? el("div", { text: s.alamat }) : null, s.kontak ? el("div", { text: "Telp/WA " + s.kontak }) : null),
+      kv("No. nota", tx.nota, true), kv("Tanggal", new Date(tx.waktu).toLocaleString("id-ID")), kv("Pasien", tx.pasien, true),
+      el("div", { style: "margin:8px 0;border-top:1px dotted #999" }, tx.items.map((i) => el("div", { style: "display:flex;justify-content:space-between;border-bottom:1px dotted #999;padding:4px 0" }, el("span", {}, i.nama, el("br"), el("small", { text: `${i.satuan} · ${i.qty} × ${rp(i.harga)}` })), el("span", { text: rp(i.harga * i.qty) })))),
+      tx.diskon ? kv("Diskon", "−" + rp(tx.diskon)) : null,
+      el("div", { style: "display:flex;justify-content:space-between;font-weight:800;font-size:15px;border-top:1.5px solid #000;padding-top:6px" }, el("span", { text: "TOTAL" }), el("span", { text: rp(tx.total) })),
+      kv("Bayar", tx.metode + (tx.metode === "Tunai" ? " " + rp(tx.dibayar) : "")),
+      tx.metode === "Tunai" && tx.kembalian ? kv("Kembalian", rp(tx.kembalian)) : null,
+      s.footer ? el("div", { style: "text-align:center;font-size:11px;margin-top:12px;border-top:1px dashed #000;padding-top:8px", text: s.footer }) : null);
+  }
+
+  function waNumber() {
+    let d = $("p-hp").value.replace(/[^\d+]/g, "").replace(/^\+/, "");
+    if (d.startsWith("0")) d = "62" + d.slice(1);
+    return /^628\d{7,12}$/.test(d) ? d : "";
+  }
+  async function sendWa() {
+    if (!state.cart.length) return toast("Belum ada item.", true);
+    const t = totals();
+    const lines = [`*${state.settings.nama}*`, `Pasien: ${$("p-nama").value.trim() || "Pasien Umum"}`, `Tanggal: ${new Date().toLocaleString("id-ID")}`, "------------------------"];
+    state.cart.forEach((c) => lines.push(`• ${c.nama} (${c.satuan}) x${c.qty} = ${rp(c.harga * c.qty)}`));
+    lines.push("------------------------");
+    if (t.diskon) lines.push(`Diskon: -${rp(t.diskon)}`);
+    lines.push(`*TOTAL: ${rp(t.total)}*`);
+    if ($("p-catatan").value.trim()) lines.push(`Catatan: ${$("p-catatan").value.trim()}`);
+    lines.push(state.settings.footer || "Terima kasih.");
+    const text = lines.join("\n");
+    const num = waNumber();
+    if (num) { window.open("https://wa.me/" + num + "?text=" + encodeURIComponent(text), "_blank"); return; }
+    let ok = false;
+    try { await navigator.clipboard.writeText(text); ok = true; } catch (e) {
+      const ta = el("textarea", { value: text, style: "position:fixed;opacity:0" });
+      document.body.append(ta); ta.select();
+      try { ok = document.execCommand("copy"); } catch (x) { ok = false; }
+      ta.remove();
+    }
+    toast(ok ? "Teks kwitansi disalin. Tempel di WhatsApp." : "Gagal menyalin teks.", !ok);
+  }
+
+  // ======================= rekap =======================
+  function quickRange(kind) {
+    const now = new Date();
+    if (kind === "today") return [ymd(now), ymd(now)];
+    if (kind === "7") return [ymd(new Date(now.getTime() - 6 * 86400000)), ymd(now)];
+    if (kind === "month") return [ymd(new Date(now.getFullYear(), now.getMonth(), 1)), ymd(now)];
+    const a = new Date(now.getFullYear(), now.getMonth() - 1, 1), b = new Date(now.getFullYear(), now.getMonth(), 0);
+    return [ymd(a), ymd(b)];
+  }
+  function setQuick(kind) {
+    state.rquick = kind;
+    document.querySelectorAll("[data-quick]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.quick === kind)));
+    const [f, t] = quickRange(kind);
+    $("r-from").value = f; $("r-to").value = t;
+  }
+
+  let rekapSeq = 0;
+  async function loadRekap() {
+    if (!$("r-from").value) setQuick(state.rquick);
+    const from = $("r-from").value, to = $("r-to").value;
+    const seq = ++rekapSeq;
+    $("v-rekap").classList.add("loading");
+    try {
+      const [rep, list] = await Promise.all([api("report", { from, to }), api("list", { from, to, q: $("r-q").value })]);
+      if (seq !== rekapSeq) return;
+      state.rdata = rep; state.ldata = list;
+      $("r-range-text").textContent = from === to ? fmtDay(from) : `${fmtDay(from)} sampai ${fmtDay(to)}`;
+      $("r-rev").textContent = rp(rep.pendapatan);
+      $("r-n").textContent = fmt.format(rep.transaksi);
+      $("r-tind").textContent = rp(rep.tindakan);
+      $("r-obat").textContent = rp(rep.obat);
+      $("r-disc").textContent = rp(rep.diskon);
+      renderRekapTable();
+    } catch (e) {
+      if (e.code !== "SESSION") toast(e.message, true);
+    } finally {
+      if (seq === rekapSeq) $("v-rekap").classList.remove("loading");
+    }
+  }
+
+  function table(head, rows, foot) {
+    return el("table", {},
+      el("thead", {}, el("tr", {}, head.map((h) => el("th", { class: h.r ? "r" : null, text: h.t })))),
+      el("tbody", {}, rows.length ? rows : [el("tr", {}, el("td", { colspan: String(head.length), class: "empty", text: "Tidak ada data pada rentang ini." }))]),
+      foot ? el("tfoot", {}, foot) : null);
+  }
+
+  function renderRekapTable() {
+    const box = $("r-table"), rep = state.rdata, list = state.ldata;
+    $("r-q-wrap").hidden = state.rtab !== "nota";
+    if (!rep) return;
+    if (state.rtab === "harian") {
+      const days = rep.days.slice().reverse();
+      box.replaceChildren(table(
+        [{ t: "Tanggal" }, { t: "Nota", r: 1 }, { t: "Tindakan", r: 1 }, { t: "Obat", r: 1 }, { t: "Diskon", r: 1 }, { t: "Pendapatan", r: 1 }],
+        days.map((d) => el("tr", {}, el("td", { class: "nw", text: fmtDay(d.tanggal) }), el("td", { class: "r num", text: fmt.format(d.transaksi) }),
+          el("td", { class: "r num", text: rp(d.tindakan) }), el("td", { class: "r num", text: rp(d.obat) }), el("td", { class: "r num", text: rp(d.diskon) }),
+          el("td", { class: "r num" }, el("b", { text: rp(d.pendapatan) })))),
+        el("tr", {}, el("td", { text: "Total" }), el("td", { class: "r num", text: fmt.format(rep.transaksi) }), el("td", { class: "r num", text: rp(rep.tindakan) }),
+          el("td", { class: "r num", text: rp(rep.obat) }), el("td", { class: "r num", text: rp(rep.diskon) }), el("td", { class: "r num", text: rp(rep.pendapatan) }))));
+    } else if (state.rtab === "item") {
+      box.replaceChildren(table(
+        [{ t: "Item" }, { t: "Varian" }, { t: "Jenis" }, { t: "Terjual", r: 1 }, { t: "Pendapatan", r: 1 }],
+        rep.items.map((it) => el("tr", {}, el("td", {}, el("b", { text: it.nama })), el("td", { text: it.satuan }),
+          el("td", {}, el("span", { class: "pill " + (it.kat === "Tindakan" ? "t" : "o"), text: it.kat })),
+          el("td", { class: "r num", text: fmt.format(it.qty) }), el("td", { class: "r num", text: rp(it.pendapatan) })))));
+    } else {
+      box.replaceChildren(table(
+        [{ t: "Nota" }, { t: "Waktu" }, { t: "Pasien" }, { t: "Item" }, { t: "Bayar" }, { t: "Total", r: 1 }, { t: "" }],
+        list.rows.map((r) => el("tr", {}, el("td", { class: "nw" }, el("b", { class: "num", text: r.nota })), el("td", { class: "nw num", text: fmtDT(r.waktu) }),
+          el("td", {}, r.pasien, r.hp ? el("div", { class: "hint", text: r.hp }) : null), el("td", {}, el("div", { class: "it", text: r.item })),
+          el("td", { text: r.metode || "Tunai" }), el("td", { class: "r num" }, el("b", { text: rp(r.total) })),
+          el("td", {}, el("button", { type: "button", class: "btn btn-o btn-s", "data-reprint": r.nota, text: "Cetak" })))),
+        list.truncated ? el("tr", {}, el("td", { colspan: "7", class: "hint", text: "Menampilkan 1.000 nota terbaru. Persempit rentang tanggal untuk melihat sisanya." })) : null));
+    }
+  }
+
+  function exportCsv() {
+    const rep = state.rdata, list = state.ldata;
+    if (!rep) return;
+    const cell = (v) => { let s = String(v == null ? "" : v); if (/^[=+\-@]/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; };
+    let head, rows;
+    if (state.rtab === "harian") { head = ["Tanggal", "Nota", "Tindakan", "Obat", "Diskon", "Pendapatan"]; rows = rep.days.map((d) => [d.tanggal, d.transaksi, d.tindakan, d.obat, d.diskon, d.pendapatan]); }
+    else if (state.rtab === "item") { head = ["Item", "Varian", "Jenis", "Terjual", "Pendapatan"]; rows = rep.items.map((i) => [i.nama, i.satuan, i.kat, i.qty, i.pendapatan]); }
+    else { head = ["Nota", "Waktu", "Pasien", "No RM/HP", "Item", "Subtotal", "Diskon", "Total", "Metode", "Dibayar", "Kembalian", "Catatan", "Petugas"]; rows = list.rows.map((r) => [r.nota, new Date(r.waktu).toLocaleString("id-ID"), r.pasien, r.hp, r.item, r.subtotal, r.diskon, r.total, r.metode, r.dibayar, r.kembalian, r.catatan, r.petugas]); }
+    const csv = "\ufeff" + [head].concat(rows).map((r) => r.map(cell).join(",")).join("\r\n");
+    const a = el("a", { href: URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" })), download: `rekap-${state.rtab}-${rep.from}_${rep.to}.csv` });
+    document.body.append(a); a.click(); a.remove();
+  }
+
+  // ======================= menu (admin) =======================
+  let menuAll = [];
+  async function loadMenuAdmin() {
+    try { menuAll = await api("menu"); renderMenuAdmin(); } catch (e) { if (e.code !== "SESSION") toast(e.message, true); }
+  }
+  function renderMenuAdmin() {
+    const q = $("m-q").value.trim().toLowerCase();
+    const rows = menuAll.filter((m) => !q || (m.nama + " " + m.satuan + " " + m.kat).toLowerCase().includes(q));
+    $("m-count").textContent = `${rows.length} dari ${menuAll.length} item`;
+    $("m-table").replaceChildren(table(
+      [{ t: "Nama" }, { t: "Varian" }, { t: "Jenis" }, { t: "Harga", r: 1 }, { t: "" }],
+      rows.map((m) => el("tr", {}, el("td", {}, el("b", { text: m.nama })), el("td", { text: m.satuan }),
+        el("td", {}, el("span", { class: "pill " + (m.kat === "Tindakan" ? "t" : "o"), text: m.kat })),
+        el("td", { class: "r num", text: rp(m.harga) }),
+        el("td", { class: "nw" }, el("button", { type: "button", class: "btn btn-o btn-s", "data-medit": m.id, text: "Ubah" }), " ",
+          el("button", { type: "button", class: "btn btn-red btn-s", "data-mdel": m.id, text: "Hapus" }))))));
+  }
+  function clearMenuForm() {
+    ["m-id", "m-nama", "m-satuan", "m-harga"].forEach((id) => { $(id).value = ""; });
+    $("m-kat").value = "Obat"; $("m-title").textContent = "Tambah item"; $("m-submit").textContent = "Tambah"; $("m-cancel").hidden = true;
+  }
+  $("m-form").addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const btn = $("m-submit");
+    btn.disabled = true;
+    try {
+      menuAll = await api("saveMenuItem", { id: $("m-id").value || null, nama: $("m-nama").value, satuan: $("m-satuan").value, kat: $("m-kat").value, harga: intOf($("m-harga").value) });
+      toast($("m-id").value ? "Item diperbarui" : "Item ditambahkan");
+      clearMenuForm(); renderMenuAdmin();
+      state.menu = menuAll.filter((m) => m.aktif); renderCatalog();
+    } catch (e) { toast(e.message, true); } finally { btn.disabled = false; }
+  });
+
+  // ======================= pengaturan (admin) =======================
+  function fillSettings() {
+    const s = state.settings;
+    $("s-nama").value = s.nama; $("s-alamat").value = s.alamat; $("s-kontak").value = s.kontak;
+    $("s-paper").value = s.paper; $("s-print").value = s.printMode; $("s-footer").value = s.footer;
+  }
+  $("set-form").addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    try {
+      state.settings = await api("saveSettings", { nama: $("s-nama").value, alamat: $("s-alamat").value, kontak: $("s-kontak").value, paper: $("s-paper").value, printMode: $("s-print").value, footer: $("s-footer").value });
+      applySettings();
+      $("set-msg").className = "msg ok"; $("set-msg").textContent = "Tersimpan.";
+    } catch (e) { $("set-msg").className = "msg err"; $("set-msg").textContent = e.message; }
+  });
+  $("pin-form").addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    try {
+      const r = await api("changePin", { current: $("pc-cur").value, admin: $("pc-admin").value, kasir: $("pc-kasir").value });
+      ["pc-cur", "pc-admin", "pc-kasir"].forEach((id) => { $(id).value = ""; });
+      $("pin-msg").className = "msg ok"; $("pin-msg").textContent = r.changed ? "PIN diganti." : "Tidak ada PIN yang diganti.";
+    } catch (e) { $("pin-msg").className = "msg err"; $("pin-msg").textContent = e.message; }
+  });
+
+  // ======================= peristiwa =======================
+  document.addEventListener("click", async (ev) => {
+    const t = ev.target.closest("button, [data-reprint]");
+    if (!t) return;
+    const d = t.dataset;
+    if (d.view) return show(d.view);
+    if (d.add) return addMenu(d.add);
+    if (d.inc) return setQty(d.inc, qtyOf(d.inc) + 1);
+    if (d.dec) return setQty(d.dec, qtyOf(d.dec) - 1);
+    if (d.del) return setQty(d.del, 0);
+    if (d.cat) { state.cat = d.cat; document.querySelectorAll("[data-cat]").forEach((b) => b.setAttribute("aria-pressed", String(b === t))); return renderCatalog(); }
+    if (d.metode) return setMetode(d.metode);
+    if (d.cash) { $("dibayar").value = fmt.format(Number(d.cash)); return renderTotals(); }
+    if (d.reprint) { const w = state.settings.printMode === "tab" ? window.open("", "_blank") : null; return printNota(d.reprint, w); }
+    if (d.rtab) { state.rtab = d.rtab; document.querySelectorAll("[data-rtab]").forEach((b) => b.setAttribute("aria-pressed", String(b === t))); return renderRekapTable(); }
+    if (d.quick) { setQuick(d.quick); return loadRekap(); }
+    if (d.medit) {
+      const m = menuAll.find((x) => x.id === d.medit); if (!m) return;
+      $("m-id").value = m.id; $("m-nama").value = m.nama; $("m-satuan").value = m.satuan; $("m-kat").value = m.kat; $("m-harga").value = fmt.format(m.harga);
+      $("m-title").textContent = "Ubah: " + m.nama; $("m-submit").textContent = "Simpan perubahan"; $("m-cancel").hidden = false;
+      $("m-nama").focus(); return window.scrollTo(0, 0);
+    }
+    if (d.mdel) {
+      const m = menuAll.find((x) => x.id === d.mdel); if (!m) return;
+      if (!confirm(`Hapus "${m.nama} (${m.satuan})"? Nota lama yang memakai item ini tetap tersimpan.`)) return;
+      try { menuAll = await api("deleteMenuItem", { id: m.id }); renderMenuAdmin(); state.menu = menuAll.filter((x) => x.aktif); renderCatalog(); toast("Item dihapus"); } catch (e) { toast(e.message, true); }
+      return;
+    }
+    switch (d.act) {
+      case "logout": return logout(false);
+      case "add-custom": return addCustom();
+      case "save": return save(false);
+      case "save-print": return save(true);
+      case "wa": return sendWa();
+      case "reset": return resetCart(true);
+      case "to-cart": return $("cart").scrollIntoView({ behavior: "smooth" });
+      case "csv": return exportCsv();
+      case "m-cancel": return clearMenuForm();
+      case "open-sheet": try { const { url } = await api("sheetUrl"); window.open(url, "_blank"); } catch (e) { toast(e.message, true); } return;
+      case "rebuild":
+        $("data-msg").className = "msg"; $("data-msg").textContent = "Menghitung ulang…";
+        try { const r = await api("rebuildDaily"); $("data-msg").className = "msg ok"; $("data-msg").textContent = `Rekap Harian dihitung ulang: ${r.days} hari.`; }
+        catch (e) { $("data-msg").className = "msg err"; $("data-msg").textContent = e.message; }
+        return;
+    }
+  });
+  $("q").addEventListener("input", renderCatalog);
+  $("m-q").addEventListener("input", renderMenuAdmin);
+  $("p-hp").addEventListener("input", renderTotals);
+  $("lines").addEventListener("change", (e) => { if (e.target.dataset.qty) setQty(e.target.dataset.qty, intOf(e.target.value)); });
+  for (const id of ["diskon", "dibayar", "c-harga", "m-harga"]) {
+    $(id).addEventListener("input", (e) => { const n = intOf(e.target.value); e.target.value = n ? fmt.format(n) : ""; if (id === "diskon" || id === "dibayar") renderTotals(); });
+  }
+  $("c-harga").addEventListener("keydown", (e) => { if (e.key === "Enter") addCustom(); });
+  ["r-from", "r-to"].forEach((id) => $(id).addEventListener("change", () => { document.querySelectorAll("[data-quick]").forEach((b) => b.setAttribute("aria-pressed", "false")); loadRekap(); }));
+  let qTimer = 0;
+  $("r-q").addEventListener("input", () => { clearTimeout(qTimer); qTimer = setTimeout(loadRekap, 350); });
+  window.addEventListener("beforeunload", (e) => { if (state.cart.length || state.pending.length) { e.preventDefault(); e.returnValue = ""; } });
+
+  // ======================= mulai =======================
+  const saved = store.get("mm_session");
+  if (saved && saved.token) {
+    state.token = saved.token; state.role = saved.role;
+    api("bootstrap").then((boot) => {
+      state.settings = boot.settings; state.menu = boot.menu;
+      showApp(); renderDash(boot.dashboard); renderCatalog(); renderCart(); show("dash"); flushPending();
+    }).catch(() => logout(true));
+  } else {
+    $("pin").focus();
+  }
+})();
+</script>
