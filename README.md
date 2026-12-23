@@ -10,12 +10,15 @@ Aplikasi kasir untuk Klinik Mata Mila Medika, Bireuen. Kasir memilih obat dan ti
 
 **Coba demo:** [medika.kadaferhidup.my.id](https://medika.kadaferhidup.my.id) (PIN admin `2468`, kasir `1357`) · **Unduh template database:** [`template/mila-medika-database.xlsx`](template/mila-medika-database.xlsx)
 
-> Demo menjalankan `src/Code.gs` yang sama persis di browser, dengan tiruan layanan Google. Datanya tersimpan di browser pengunjung saja, tidak ke spreadsheet. Versi untuk klinik berjalan di Google Apps Script (lihat *Cara pasang*).
+> Demo menjalankan `src/Code.gs` yang sama persis di browser, dengan tiruan layanan Google. Datanya tersimpan di browser pengunjung saja, tidak ke spreadsheet, jadi tautan kwitansi dari demo hanya terbuka di browser yang sama. Versi untuk klinik berjalan di Google Apps Script (lihat *Cara pasang*).
 
 ## Fitur
 
-- **Kasir:** cari obat atau tindakan, pilih varian (box, papan, biji, botol), item lain di luar daftar, diskon, empat cara bayar (Tunai, QRIS, Transfer, Debit), uang diterima dan kembalian, kirim rincian ke WhatsApp pasien.
-- **Kwitansi:** ukuran 58 mm, 80 mm, A5, atau A4; cetak di tab baru atau langsung; cetak ulang dari dashboard dan rekap.
+- **Kasir:** cari obat atau tindakan, pilih varian (box, papan, biji, botol), item lain di luar daftar, diskon, empat cara bayar (Tunai, QRIS, Transfer, Debit), uang diterima dan kembalian, tanggal transaksi bisa diisi mundur.
+- **Kwitansi ke WhatsApp pasien:** setelah bayar, satu tombol membuka WhatsApp ke nomor pasien berisi rincian nota dan tautan kwitansi resmi. Pasien bisa membuka dan menyimpannya sebagai PDF. Tautannya bertanda tangan digital: tidak bisa ditebak atau diubah ke nota lain.
+- **Kwitansi:** logo, alamat, WA, Instagram, TikTok, tanda tangan (dicoret langsung atau unggah foto tanda tangan/stempel), cap LUNAS, dan kalimat sah sebagai bukti pembayaran. Semua bisa diubah admin di Pengaturan. Ukuran 58 mm, 80 mm, A5, atau A4.
+- **Ubah dan hapus nota (admin):** tanggal, pasien, item, diskon, dan cara bayar bisa dikoreksi dari Rekap. Rekap harian dihitung ulang otomatis, dan setiap perubahan tercatat di lembar Log.
+- **Banyak perangkat:** buka link yang sama di 2–3 perangkat (laptop kasir, HP dokter, tablet). Semua membaca spreadsheet yang sama, dan dashboard serta rekap diperbarui sendiri setiap 45 detik.
 - **Dashboard:** pendapatan hari ini dibanding kemarin, grafik 14 hari dipisah tindakan dan obat, cara bayar, item terlaris, nota terakhir.
 - **Rekap:** per hari, per item, dan per nota untuk rentang tanggal apa pun, plus ekspor CSV.
 - **Admin:** kelola obat dan harga, data klinik, ukuran kertas, ganti PIN, hitung ulang rekap.
@@ -45,6 +48,7 @@ Penjelasan lengkap, cara memastikan, dan langkah menempel: [docs/GOOGLE-SITES.md
 |---|---|
 | `src/Code.gs` | Server: login PIN, simpan transaksi, rekap, menu, pengaturan, cetak |
 | `src/DefaultMenu.gs` | Daftar awal 76 obat dan tindakan beserta harganya |
+| `src/Assets.gs` | Logo bawaan Mila Medika untuk kwitansi |
 | `src/Index.html` | Kerangka halaman |
 | `src/Styles.html` | Tampilan |
 | `src/App.html` | Logika di browser |
@@ -63,7 +67,7 @@ Penjelasan lengkap, cara memastikan, dan langkah menempel: [docs/GOOGLE-SITES.md
    - **Spreadsheet kosong.** Semua lembar dibuat otomatis saat aplikasi pertama dibuka.
 2. Klik **Ekstensi → Apps Script**.
 3. Di editor, hapus isi `Code.gs` bawaan, lalu tempel isi `src/Code.gs`.
-4. Klik **+ → Skrip**, beri nama `DefaultMenu`, tempel isi `src/DefaultMenu.gs`.
+4. Klik **+ → Skrip** dua kali: beri nama `DefaultMenu` dan `Assets`, tempel isi `src/DefaultMenu.gs` dan `src/Assets.gs`.
 5. Klik **+ → HTML** empat kali dan buat file bernama persis: `Index`, `Styles`, `App`, `Print`. Tempel isi file yang sama namanya dari folder `src/`.
 6. Klik ikon roda gigi **Setelan proyek**, centang *Tampilkan file manifes "appsscript.json"*, lalu ganti isinya dengan `src/appsscript.json`.
 7. Klik **Terapkan → Deployment baru → jenis: Aplikasi web**.
@@ -82,6 +86,16 @@ Penjelasan lengkap, cara memastikan, dan langkah menempel: [docs/GOOGLE-SITES.md
 
 Kwitansi dibuka di tab baru agar bisa dicetak; Google Sites memblokir cetak dari dalam kotak tempelan. Kalau browser menahan tab baru, izinkan pop-up untuk situs itu sekali saja.
 
+## Dipakai di beberapa perangkat
+
+Tidak perlu pengaturan tambahan. Buka link `/exec` (atau halaman Google Sites-nya) di setiap perangkat, lalu masuk dengan PIN:
+
+- **Laptop/PC kasir:** PIN kasir, untuk input transaksi dan cetak kwitansi.
+- **HP dokter atau pemilik:** PIN admin, untuk melihat dashboard dan rekap, mengubah nota, dan mengatur harga.
+- **Perangkat ketiga** (tablet, HP perawat): PIN kasir atau admin sesuai kebutuhan.
+
+Semua perangkat menulis ke spreadsheet yang sama, jadi transaksi dari laptop kasir langsung muncul di HP lain. Dashboard dan rekap memuat ulang sendiri setiap 45 detik saat terbuka, atau segera setelah aplikasi dibuka kembali. Sesi login berlaku 6 jam per perangkat.
+
 ## Mengubah kode setelah terpasang
 
 Setelah mengedit kode di Apps Script: **Terapkan → Kelola deployment → ikon pensil → Versi: Versi baru → Terapkan**. Cara ini membuat URL `/exec` tetap sama, sehingga tempelan di Google Sites tidak perlu diganti.
@@ -95,6 +109,8 @@ Setelah mengedit kode di Apps Script: **Terapkan → Kelola deployment → ikon 
 | **Rekap Harian** | Diperbarui setiap nota disimpan: jumlah nota, pendapatan, tindakan, obat, diskon, dan pendapatan per cara bayar. Kalau ada data yang diedit manual, admin bisa klik **Pengaturan → Hitung ulang rekap harian**. |
 | **Ringkasan** (template) | Pendapatan hari ini, bulan ini, per cara bayar, dan per bulan, dihitung dengan rumus dari Rekap Harian. Aplikasi tidak menyentuh lembar ini. |
 | **Petunjuk** (template) | Lembar mana yang boleh diedit dan mana yang diisi aplikasi. |
+| **Log** | Dibuat otomatis: waktu, aksi (Ubah/Hapus), nomor nota, isi sebelum dan sesudah. Bukti kalau ada nota yang dikoreksi. |
+| **Aset** | Dibuat otomatis: logo dan tanda tangan kwitansi. Ubah lewat Pengaturan, jangan di sheet. |
 | **Menu** | Daftar obat dan tindakan. Ubah lewat tab **Obat & Tindakan** di aplikasi, bukan langsung di sheet. Lembar Menu lama yang formatnya berbeda diganti nama menjadi "Menu lama …", tidak dihapus. |
 
 Harga selalu dihitung ulang di server dari lembar Menu, jadi harga tidak bisa diubah dari browser. Nomor nota berurutan per hari (`MM-261223-001`, `-002`, …) dan tidak bisa kembar.
@@ -104,6 +120,9 @@ Harga selalu dihitung ulang di server dari lembar Menu, jadi harga tidak bisa di
 | | Kasir | Admin |
 |---|---|---|
 | Dashboard, kasir, rekap, cetak ulang, ekspor CSV | ✓ | ✓ |
+| Kirim kwitansi ke WA pasien, isi tanggal transaksi | ✓ | ✓ |
+| Ubah dan hapus nota | | ✓ |
+| Logo, tanda tangan, kontak di kwitansi | | ✓ |
 | Ubah obat, tindakan, dan harga | | ✓ |
 | Pengaturan klinik, ukuran kertas, ganti PIN | | ✓ |
 | Buka spreadsheet, hitung ulang rekap | | ✓ |
@@ -115,6 +134,7 @@ Lupa PIN admin: di editor Apps Script buka **Setelan proyek → Properti skrip**
 ```bash
 node dev/gas-dev.js src 8810      # menjalankan proyek dengan tiruan layanan Google
 python3 dev/e2e.py                # uji alur lengkap di Chrome (perlu Playwright)
+python3 dev/e2e_revisi.py         # uji tanggal, kirim WA, ubah/hapus nota, logo & tanda tangan, dua perangkat
 python3 dev/shots.py              # foto layar untuk README (jalankan setelah server lokal hidup)
 python3 dev/make_template.py template/mila-medika-database.xlsx   # buat ulang template dari src/DefaultMenu.gs
 node dev/build-demo.js            # buat ulang demo docs/index.html setelah mengubah src/

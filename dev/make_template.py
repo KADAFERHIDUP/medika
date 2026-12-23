@@ -21,7 +21,7 @@ RP = '"Rp"#,##0;-"Rp"#,##0;"-"'
 DT = "dd/mm/yyyy hh:mm"
 thin = Side(style="thin", color="D9D9DE")
 
-TX = ["Nota", "Tanggal", "Pasien", "Item", "Total", "Catatan", "No RM/HP", "Subtotal", "Diskon", "Metode", "Dibayar", "Kembalian", "Petugas", "Ref"]
+TX = ["Nota", "Tanggal", "Pasien", "Item", "Total", "Catatan", "No RM/HP", "Subtotal", "Diskon", "Metode", "Dibayar", "Kembalian", "Petugas", "Ref", "Diubah"]
 DETAIL = ["Nota", "Tanggal", "Item", "Satuan", "Kategori", "Harga", "Qty", "Subtotal"]
 DAILY = ["Tanggal", "Transaksi", "Pendapatan", "Tindakan", "Obat", "Diskon", "Tunai", "QRIS", "Transfer", "Debit"]
 MENUH = ["ID", "Nama", "Satuan", "Kategori", "Harga", "Aktif"]
@@ -58,6 +58,8 @@ lines = [
     ("Kategori", "Hanya Tindakan atau Obat. Dipakai untuk memisahkan pendapatan di rekap."),
     ("ID menu", "Kode unik tiap item (contoh t1, o1b). Item baru dari aplikasi mendapat ID otomatis. Jangan pakai ID yang sama dua kali."),
     ("Ringkasan", "Angka di lembar Ringkasan dihitung dengan rumus dari Rekap Harian, jadi ikut berubah sendiri."),
+    ("Ubah nota", "Admin mengubah atau menghapus nota lewat Rekap → Daftar nota → Ubah. Setiap perubahan tercatat di lembar Log (dibuat otomatis)."),
+    ("Logo & tanda tangan", "Disimpan aplikasi di lembar Aset (dibuat otomatis). Ganti lewat Pengaturan, jangan diedit di sheet."),
     ("Setelah edit manual", "Kalau baris Transaksi atau Detail diubah tangan, buka aplikasi → Pengaturan → Hitung ulang rekap harian."),
     ("", None),
     ("Contoh baris Transaksi", "MM-261223-001 | 23/12/2026 09:08 | Ibu Siti | Sendo (1 papan) x2, Kacamata baca (item lain) x1 | 425000 | tetes 3x1 | 0812-3456-7890 | 435000 | 10000 | Tunai | 450000 | 25000 | kasir | r9f…"),
@@ -134,7 +136,7 @@ for j in range(2, 7):
 
 # ---------- lembar data ----------
 t = wb.create_sheet("Transaksi")
-header(t, TX, [16, 17, 22, 50, 13, 24, 16, 13, 11, 10, 13, 12, 10, 28])
+header(t, TX, [16, 17, 22, 50, 13, 24, 16, 13, 11, 10, 13, 12, 10, 28, 22])
 fmt_cols(t, "B", DT); fmt_cols(t, "EHIKL", RP)
 
 d = wb.create_sheet("Detail")

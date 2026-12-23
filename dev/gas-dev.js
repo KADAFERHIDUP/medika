@@ -102,6 +102,7 @@ const ctx = {
     getUuid: () => crypto.randomUUID(),
     DigestAlgorithm: { SHA_256: "sha256" }, Charset: { UTF_8: "utf8" },
     computeDigest: (alg, s) => Array.from(crypto.createHash(alg).update(String(s), "utf8").digest(), (b) => (b > 127 ? b - 256 : b)),
+    computeHmacSha256Signature: (v, k) => Array.from(crypto.createHmac("sha256", String(k)).update(String(v), "utf8").digest(), (b) => (b > 127 ? b - 256 : b)),
     base64Encode: (bytes) => Buffer.from(bytes.map((b) => (b + 256) % 256)).toString("base64"),
     formatDate,
   },

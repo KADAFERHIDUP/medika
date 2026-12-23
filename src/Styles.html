@@ -238,6 +238,37 @@
   .loading { opacity: .55; pointer-events: none; transition: opacity .15s; }
   #print-area { display: none; }
 
+
+  /* ---------- logo, setelah simpan, ubah nota, pengaturan kwitansi ---------- */
+  .brand-logo { height: 42px; width: auto; flex: none; }
+  .login-logo { display: block; height: 96px; width: auto; }
+  .after { margin-top: 4px; padding: 14px 16px; border-radius: var(--r-lg); background: var(--peri-soft); display: grid; gap: 10px; }
+  .after b { display: block; font-size: 15px; }
+  .after small { color: var(--ink-2); }
+  .after-acts { display: flex; flex-wrap: wrap; gap: 6px; }
+  .rowacts { display: flex; gap: 6px; justify-content: flex-end; flex-wrap: nowrap; }
+  dialog#dlg-tx { border: 0; border-radius: var(--r-xl); padding: 0; width: min(680px, calc(100vw - 24px)); max-height: calc(100vh - 24px); box-shadow: 0 24px 80px rgba(20, 24, 40, .28); }
+  dialog#dlg-tx::backdrop { background: rgba(20, 24, 40, .45); }
+  #tx-form { padding: 22px 24px; display: grid; gap: 12px; }
+  .dlg-h { display: flex; align-items: center; justify-content: space-between; }
+  .dlg-h h2 { margin: 0; font-size: 20px; font-weight: 600; }
+  .dlg-acts { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .e-add select { width: 100%; }
+  #e-lines { max-height: 260px; overflow: auto; }
+  .at { position: relative; display: block; }
+  .at::before { content: "@"; position: absolute; left: 14px; top: 50%; transform: translateY(-50%); color: var(--ink-2); }
+  .at input { padding-left: 30px; width: 100%; }
+  .asset { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
+  .asset-img { width: 140px; height: 110px; border: 1px dashed var(--line); border-radius: var(--r-lg); display: grid; place-items: center; background: #fff; }
+  .asset-img img { max-width: 120px; max-height: 92px; }
+  .asset-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+  .file { position: relative; overflow: hidden; }
+  .file input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+  #ttd-pad { display: block; width: 100%; max-width: 420px; aspect-ratio: 600 / 220; margin-top: 8px; border: 1px dashed var(--line); border-radius: var(--r-lg); background: #fff; touch-action: none; cursor: crosshair; }
+  .rc-preview { background: #f1f1f3; border-radius: var(--r-lg); padding: 16px; display: flex; justify-content: center; overflow: auto; }
+  .rc-preview > div { background: #fff; box-shadow: 0 6px 20px rgba(0,0,0,.08); padding: 14px 12px; }
+  textarea { font: inherit; resize: vertical; }
+
   @media (max-width: 1180px) {
     .grid-dash { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .span-3 { grid-column: span 2; }

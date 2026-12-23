@@ -23,6 +23,7 @@ const html = `<!DOCTYPE html>
 <script>window.__MM_TEMPLATES = ${safe(JSON.stringify(templates))};</script>
 <script>${safe(read("dev/demo/runtime.js"))}</script>
 <script>${safe(read("src/DefaultMenu.gs"))}</script>
+<script>${safe(read("src/Assets.gs"))}</script>
 <script>${safe(read("src/Code.gs"))}</script>
 <script>document.addEventListener("DOMContentLoaded", function () { setTimeout(__MM_BOOT, 0); });</script>
 </body>

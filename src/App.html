@@ -145,7 +145,7 @@
     state.token = r.token; state.role = r.role; state.settings = r.settings;
     store.set("mm_session", { token: r.token, role: r.role });
     const boot = await api("bootstrap");
-    state.settings = boot.settings; state.menu = boot.menu;
+    state.settings = boot.settings; state.menu = boot.menu; setLogo(boot.logo);
     showApp();
     renderDash(boot.dashboard);
     renderCatalog(); renderCart();
@@ -156,6 +156,7 @@
   // ======================= navigasi =======================
   function show(view) {
     if ((view === "menu" || view === "set") && state.role !== "admin") return;
+    state.view = view;
     for (const v of ["dash", "kasir", "rekap", "menu", "set"]) $("v-" + v).hidden = v !== view;
     document.querySelectorAll(".nav button").forEach((b) => {
       if (b.dataset.view === view) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
@@ -172,6 +173,22 @@
     const s = state.settings;
     $("brand-name").textContent = s.nama;
   }
+  function setLogo(src) {
+    if (!src) return;
+    state.logo = src;
+    $("brand-logo").src = src;
+    if (state.assets) state.assets.logo = src;
+  }
+
+  // Perangkat lain (HP, laptop kedua) ikut melihat transaksi terbaru: dashboard dan rekap dimuat ulang setiap 45 detik.
+  setInterval(() => {
+    if (!state.token || document.hidden) return;
+    if (state.view === "dash") refreshDash();
+    else if (state.view === "rekap" && !$("dlg-tx").open) loadRekap(true);
+  }, 45000);
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && state.token && state.view === "dash") refreshDash();
+  });
 
   // ======================= dashboard =======================
   async function refreshDash() {
@@ -181,7 +198,8 @@
   function renderDash(d) {
     const h = new Date().getHours();
     $("greet-hello").textContent = h < 11 ? "Selamat pagi" : h < 15 ? "Selamat siang" : h < 18 ? "Selamat sore" : "Selamat malam";
-    $("greet-date").textContent = new Date().toLocaleDateString("id-ID", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+    $("greet-date").textContent = new Date().toLocaleDateString("id-ID", { weekday: "long", day: "numeric", month: "long", year: "numeric" }) +
+      " · diperbarui " + new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" });
     const t = d.todayRow, y = d.yestRow;
     $("d-rev").textContent = rp(t.pendapatan);
     $("d-yest").textContent = "Kemarin " + rp(y.pendapatan);
@@ -350,10 +368,10 @@
       for (const v of [100000, 200000, 500000, 1000000]) if (v > t.total && !opts.includes(v) && opts.length < 5) opts.push(v);
     }
     $("quick").replaceChildren(...opts.slice(0, 5).map((v, i) => el("button", { type: "button", "data-cash": String(v), text: i === 0 ? "Uang pas" : rp(v) })));
-    $("wa-btn").textContent = waNumber() ? "Kirim ke WA" : "Salin untuk WA";
   }
 
   function changed() {
+    if (state.cart.length) $("after").hidden = true;
     $("cart-msg").textContent = "";
     renderCart();
     renderCatalog();
@@ -389,7 +407,7 @@
   function resetCart(ask) {
     if (ask && state.cart.length && !confirm("Kosongkan kwitansi? Item yang belum disimpan akan hilang.")) return;
     state.cart = [];
-    ["p-nama", "p-hp", "p-catatan", "diskon", "dibayar"].forEach((id) => { $(id).value = ""; });
+    ["p-nama", "p-hp", "p-catatan", "p-tanggal", "diskon", "dibayar"].forEach((id) => { $(id).value = ""; });
     state.ref = newRef();
     setMetode("Tunai");
     changed();
@@ -402,20 +420,23 @@
       pasien: $("p-nama").value.trim(), hp: $("p-hp").value.trim(), catatan: $("p-catatan").value.trim(),
       items: state.cart.map((c) => (c.id ? { id: c.id, qty: c.qty } : { nama: c.nama, harga: c.harga, kat: c.kat, qty: c.qty })),
       diskon: t.diskon, metode: state.metode, dibayar: state.metode === "Tunai" ? t.typed : 0,
+      tanggal: $("p-tanggal").value || "",
     };
   }
 
-  async function save(andPrint) {
+  /** mode: "plain" | "print" | "wa" */
+  async function save(mode) {
+    const andPrint = mode === "print";
     if (state.saving) return;
     if (!state.cart.length) { toast("Pilih minimal satu item dulu.", true); return; }
     const t = totals();
     if (state.metode === "Tunai" && t.typed > 0 && t.typed < t.total) { toast(`Uang diterima kurang ${rp(t.total - t.typed)}.`, true); return; }
     // Tab struk dibuka sekarang (masih dalam klik) supaya tidak diblokir sebagai popup.
-    const win = andPrint && state.settings.printMode === "tab" ? window.open("", "_blank") : null;
-    if (win) win.document.write("<p style='font:16px system-ui;padding:24px'>Menyiapkan kwitansi…</p>");
+    const win = (andPrint && state.settings.printMode === "tab") || mode === "wa" ? window.open("", "_blank") : null;
+    if (win) win.document.write("<p style='font:16px system-ui;padding:24px'>" + (mode === "wa" ? "Membuka WhatsApp…" : "Menyiapkan kwitansi…") + "</p>");
     const p = payload();
     state.saving = true;
-    document.querySelectorAll("[data-act=save],[data-act=save-print]").forEach((b) => { b.disabled = true; });
+    document.querySelectorAll("[data-act=save],[data-act=save-print],[data-act=save-wa]").forEach((b) => { b.disabled = true; });
     $("cart-msg").className = "msg"; $("cart-msg").textContent = "Menyimpan ke spreadsheet…";
     try {
       const tx = await api("saveTx", p);
@@ -423,9 +444,10 @@
       $("cart-msg").textContent = `Tersimpan sebagai ${tx.nota}${tx.duplicate ? " (sudah tersimpan sebelumnya)" : ""}.`;
       toast(`Nota ${tx.nota} tersimpan · ${rp(tx.total)}`);
       if (andPrint) await printNota(tx, win);
+      if (mode === "wa" && win && !win.closed) win.location.href = waUrl(tx);
       resetCart(false);
-      $("cart-msg").className = "msg ok";
-      $("cart-msg").textContent = `Nota terakhir: ${tx.nota} · ${rp(tx.total)}`;
+      $("cart-msg").textContent = "";
+      showAfter(tx);
     } catch (e) {
       if (win) win.close();
       $("cart-msg").className = "msg err";
@@ -443,7 +465,7 @@
       }
     } finally {
       state.saving = false;
-      document.querySelectorAll("[data-act=save],[data-act=save-print]").forEach((b) => { b.disabled = false; });
+      document.querySelectorAll("[data-act=save],[data-act=save-print],[data-act=save-wa]").forEach((b) => { b.disabled = false; });
     }
   }
 
@@ -497,50 +519,98 @@
     }
   }
 
+  /** Kwitansi untuk cetak langsung dan pratinjau di Pengaturan. Sama isinya dengan halaman kwitansi di server. */
   function receiptNode(tx) {
-    const s = state.settings;
-    const kv = (k, v, b) => el("div", { style: "display:flex;justify-content:space-between;gap:8px" }, el("span", { text: k }), b ? el("b", { text: v }) : el("span", { text: v }));
+    const s = state.settings, a = state.assets || { logo: state.logo, ttd: "" };
+    const kv = (k, v, b) => el("div", { style: "display:flex;justify-content:space-between;gap:8px" }, el("span", { text: k }), b ? el("b", { text: v, style: "text-align:right" }) : el("span", { text: v, style: "text-align:right" }));
     const width = s.paper === "58" ? "54mm" : s.paper === "80" ? "74mm" : "150mm";
-    return el("div", { style: `width:${width};margin:0 auto;font:12.5px/1.45 Arial,sans-serif;color:#000` },
-      el("div", { style: "text-align:center;border-bottom:1px dashed #000;padding-bottom:8px;margin-bottom:8px" }, el("b", { style: "font-size:16px;display:block", text: s.nama }), s.alamat ? el("div", { text: s.alamat }) : null, s.kontak ? el("div", { text: "Telp/WA " + s.kontak }) : null),
-      kv("No. nota", tx.nota, true), kv("Tanggal", new Date(tx.waktu).toLocaleString("id-ID")), kv("Pasien", tx.pasien, true),
+    const dash = "border-bottom:1px dashed #000";
+    const soc = [s.wa ? "WA " + waShow(s.wa) : "", s.ig ? "IG @" + s.ig : "", s.tiktok ? "TikTok @" + s.tiktok : ""].filter(Boolean);
+    const d = new Date(tx.waktu);
+    return el("div", { style: `width:${width};margin:0 auto;font:12px/1.45 Arial,sans-serif;color:#000` },
+      el("div", { style: `text-align:center;${dash};padding-bottom:8px;margin-bottom:8px` },
+        a.logo ? el("img", { src: a.logo, alt: s.nama, style: "display:block;margin:0 auto 6px;max-width:70%;max-height:30mm" }) : el("b", { style: "font-size:15px;display:block", text: s.nama }),
+        s.alamat ? el("div", { style: "font-size:11px", text: s.alamat }) : null,
+        soc.length ? el("div", { style: "font-size:10.5px;margin-top:3px", text: soc.join("  ·  ") }) : null),
+      el("div", { style: "text-align:center;font-weight:800;letter-spacing:.16em;font-size:13px", text: "KWITANSI" }),
+      el("div", { style: "text-align:center;font-size:10.5px;margin-bottom:8px", text: "Bukti pembayaran" }),
+      kv("No. nota", tx.nota, true), kv("Tanggal", d.toLocaleString("id-ID", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" })), kv("Pasien", tx.pasien, true),
+      tx.hp ? kv("No. RM/HP", tx.hp) : null,
       el("div", { style: "margin:8px 0;border-top:1px dotted #999" }, (tx.items || []).length
-        ? tx.items.map((i) => el("div", { style: "display:flex;justify-content:space-between;border-bottom:1px dotted #999;padding:4px 0" }, el("span", {}, i.nama, el("br"), el("small", { text: `${i.satuan} · ${i.qty} × ${rp(i.harga)}` })), el("span", { text: rp(i.harga * i.qty) })))
+        ? tx.items.map((i) => el("div", { style: "display:flex;justify-content:space-between;gap:8px;border-bottom:1px dotted #999;padding:4px 0" }, el("span", {}, i.nama, el("br"), el("small", { text: `${i.satuan} · ${i.qty} × ${rp(i.harga)}` })), el("span", { text: rp(i.harga * i.qty) })))
         : el("div", { style: "padding:4px 0", text: tx.itemText || "" })),
+      tx.diskon ? kv("Subtotal", rp(tx.subtotal)) : null,
       tx.diskon ? kv("Diskon", "−" + rp(tx.diskon)) : null,
       el("div", { style: "display:flex;justify-content:space-between;font-weight:800;font-size:15px;border-top:1.5px solid #000;padding-top:6px" }, el("span", { text: "TOTAL" }), el("span", { text: rp(tx.total) })),
       kv("Bayar", tx.metode + (tx.metode === "Tunai" ? " " + rp(tx.dibayar) : "")),
       tx.metode === "Tunai" && tx.kembalian ? kv("Kembalian", rp(tx.kembalian)) : null,
-      s.footer ? el("div", { style: "text-align:center;font-size:11px;margin-top:12px;border-top:1px dashed #000;padding-top:8px", text: s.footer }) : null);
+      el("div", { style: "text-align:center" }, el("span", { style: "display:inline-block;border:1.5px solid #000;border-radius:4px;padding:1px 8px;font-weight:800;letter-spacing:.12em;font-size:11px;margin-top:6px", text: "LUNAS" })),
+      tx.catatan ? el("p", { style: "font-size:10.5px", text: "Catatan: " + tx.catatan }) : null,
+      el("div", { style: "display:flex;justify-content:flex-end;margin-top:14px" }, el("div", { style: "text-align:center;min-width:46mm" },
+        el("div", { text: (s.kota ? s.kota + ", " : "") + d.toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" }) }),
+        el("div", { text: "Hormat kami," }),
+        el("div", { style: "height:20mm;display:flex;align-items:center;justify-content:center" }, a.ttd ? el("img", { src: a.ttd, alt: "Tanda tangan", style: "max-height:20mm;max-width:100%" }) : null),
+        el("div", { style: "border-top:1px solid #000;padding-top:3px;font-weight:700", text: s.ttdNama || s.nama }))),
+      el("div", { style: "text-align:center;font-size:10.5px;margin-top:10px;padding-top:8px;border-top:1px dashed #000" },
+        el("div", { style: "font-weight:700", text: `Kwitansi ini sah sebagai bukti pembayaran di ${s.nama}.` }),
+        s.footer ? el("div", { text: s.footer }) : null));
   }
 
-  function waNumber() {
-    let d = $("p-hp").value.replace(/[^\d+]/g, "").replace(/^\+/, "");
+  function waShow(no) {
+    const d = String(no || "").replace(/\D/g, "");
+    return d.length > 8 ? d.replace(/^(\d{4})(\d{4})(\d+)$/, "$1-$2-$3") : String(no || "");
+  }
+  function waDigits(no) {
+    let d = String(no || "").replace(/[^\d+]/g, "").replace(/^\+/, "");
     if (d.startsWith("0")) d = "62" + d.slice(1);
     return /^628\d{7,12}$/.test(d) ? d : "";
   }
-  async function sendWa() {
-    if (!state.cart.length) return toast("Belum ada item.", true);
-    const t = totals();
-    const lines = [`*${state.settings.nama}*`, `Pasien: ${$("p-nama").value.trim() || "Pasien Umum"}`, `Tanggal: ${new Date().toLocaleString("id-ID")}`, "------------------------"];
-    state.cart.forEach((c) => lines.push(`• ${c.nama} (${c.satuan}) x${c.qty} = ${rp(c.harga * c.qty)}`));
-    lines.push("------------------------");
-    if (t.diskon) lines.push(`Diskon: -${rp(t.diskon)}`);
-    lines.push(`*TOTAL: ${rp(t.total)}*`);
-    if ($("p-catatan").value.trim()) lines.push(`Catatan: ${$("p-catatan").value.trim()}`);
-    lines.push(state.settings.footer || "Terima kasih.");
-    const text = lines.join("\n");
-    const num = waNumber();
-    if (num) { window.open("https://wa.me/" + num + "?text=" + encodeURIComponent(text), "_blank"); return; }
-    let ok = false;
-    try { await navigator.clipboard.writeText(text); ok = true; } catch (e) {
+  /** Pesan WhatsApp untuk pasien: ringkasan nota dan tautan kwitansi resmi yang bisa dibuka atau disimpan sebagai PDF. */
+  function waText(tx) {
+    const s = state.settings;
+    const lines = [`Halo ${tx.pasien && tx.pasien !== "Pasien Umum" ? tx.pasien : "Bapak/Ibu"}, terima kasih sudah berobat di *${s.nama}*.`, "",
+      `No. nota: ${tx.nota}`, `Tanggal: ${new Date(tx.waktu).toLocaleString("id-ID", { day: "2-digit", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" })}`];
+    (tx.items || []).forEach((i) => lines.push(`• ${i.nama} (${i.satuan}) x${i.qty} = ${rp(i.harga * i.qty)}`));
+    if (tx.diskon) lines.push(`Diskon: -${rp(tx.diskon)}`);
+    lines.push(`*Total: ${rp(tx.total)}* (${tx.metode || "Tunai"}, LUNAS)`);
+    if (tx.catatan) lines.push(`Catatan: ${tx.catatan}`);
+    if (tx.link) lines.push("", "Kwitansi resmi (bisa disimpan sebagai PDF):", tx.link);
+    lines.push("", s.footer || "Terima kasih.");
+    return lines.join("\n");
+  }
+  function waUrl(tx) {
+    const num = waDigits(tx.hp);
+    return "https://wa.me/" + (num || "") + "?text=" + encodeURIComponent(waText(tx));
+  }
+  function showAfter(tx) {
+    state.last = tx;
+    $("after").hidden = false;
+    $("after-nota").textContent = `Nota ${tx.nota} tersimpan${tx.duplicate ? " (sudah tersimpan sebelumnya)" : ""}`;
+    $("after-info").textContent = `${tx.pasien} · ${rp(tx.total)}` + (waDigits(tx.hp) ? ` · WA ${tx.hp}` : " · tanpa nomor HP, WhatsApp akan minta pilih kontak");
+  }
+  async function copyText(text) {
+    try { await navigator.clipboard.writeText(text); return true; } catch (e) {
       const ta = el("textarea", { value: text, style: "position:fixed;opacity:0" });
       document.body.append(ta); ta.select();
+      let ok = false;
       try { ok = document.execCommand("copy"); } catch (x) { ok = false; }
       ta.remove();
+      return ok;
     }
-    toast(ok ? "Teks kwitansi disalin. Tempel di WhatsApp." : "Gagal menyalin teks.", !ok);
   }
+  /** Kirim ulang kwitansi nota lama dari Rekap: ambil datanya dulu (sudah ada tautan), lalu buka WhatsApp di tab yang dibuka saat klik. */
+  async function waForNota(nota, win) {
+    try {
+      const row = (state.ldata && state.ldata.rows || []).find((r) => r.nota === nota);
+      if (!row) throw new Error("Nota tidak ada di daftar. Muat ulang Rekap.");
+      const { url } = await api("receiptLink", { nota });
+      const tx = { nota, waktu: row.waktu, pasien: row.pasien, hp: row.hp, total: row.total, diskon: row.diskon, metode: row.metode, catatan: row.catatan, items: [], link: url };
+      const text = waText(tx).replace("*Total:", `Item: ${row.item || "-"}\n*Total:`);
+      const href = "https://wa.me/" + (waDigits(row.hp) || "") + "?text=" + encodeURIComponent(text);
+      if (win && !win.closed) win.location.href = href; else window.open(href, "_blank");
+    } catch (e) { if (win) win.close(); toast(e.message, true); }
+  }
+
 
   // ======================= rekap =======================
   function quickRange(kind) {
@@ -559,11 +629,11 @@
   }
 
   let rekapSeq = 0;
-  async function loadRekap() {
+  async function loadRekap(quiet) {
     if (!$("r-from").value) setQuick(state.rquick);
     const from = $("r-from").value, to = $("r-to").value;
     const seq = ++rekapSeq;
-    $("v-rekap").classList.add("loading");
+    if (!quiet) $("v-rekap").classList.add("loading");
     try {
       const [rep, list] = await Promise.all([api("report", { from, to }), api("list", { from, to, q: $("r-q").value })]);
       if (seq !== rekapSeq) return;
@@ -614,7 +684,11 @@
         list.rows.map((r) => el("tr", {}, el("td", { class: "nw" }, el("b", { class: "num", text: r.nota })), el("td", { class: "nw num", text: fmtDT(r.waktu) }),
           el("td", {}, r.pasien, r.hp ? el("div", { class: "hint", text: r.hp }) : null), el("td", {}, el("div", { class: "it", text: r.item })),
           el("td", { text: r.metode || "Tunai" }), el("td", { class: "r num" }, el("b", { text: rp(r.total) })),
-          el("td", {}, el("button", { type: "button", class: "btn btn-o btn-s", "data-reprint": r.nota, text: "Cetak" })))),
+          el("td", {}, el("div", { class: "rowacts" },
+            el("button", { type: "button", class: "btn btn-o btn-s", "data-reprint": r.nota, text: "Cetak" }),
+            el("button", { type: "button", class: "btn btn-o btn-s", "data-wa": r.nota, title: "Kirim kwitansi ke WhatsApp pasien", text: "WA" }),
+            state.role === "admin" ? el("button", { type: "button", class: "btn btn-o btn-s", "data-edit": r.nota, text: "Ubah" }) : null),
+            r.diubah ? el("div", { class: "hint", text: "diubah " + r.diubah.replace(/^admin /, "") }) : null))),
         list.truncated ? el("tr", {}, el("td", { colspan: "7", class: "hint", text: "Menampilkan 1.000 nota terbaru. Persempit rentang tanggal untuk melihat sisanya." })) : null));
     }
   }
@@ -665,17 +739,186 @@
     } catch (e) { toast(e.message, true); } finally { btn.disabled = false; }
   });
 
+  // ======================= ubah nota (admin) =======================
+  const ed = { nota: null, lines: [] };
+  function edTotals() {
+    const sub = ed.lines.reduce((s, l) => s + l.harga * l.qty, 0);
+    const disc = Math.min(intOf($("e-diskon").value), sub);
+    $("e-total").textContent = rp(sub - disc);
+    return { sub, disc, total: sub - disc };
+  }
+  function edRender() {
+    $("e-lines").replaceChildren(...(ed.lines.length ? ed.lines.map((l, i) => el("li", { class: "line" },
+      el("div", {}, el("b", { text: l.nama }), el("small", { text: `${l.satuan} · ${rp(l.harga)}` })),
+      el("div", { class: "step" },
+        el("button", { type: "button", "data-edec": String(i), "aria-label": "Kurangi " + l.nama, text: "−" }),
+        el("input", { class: "num", value: String(l.qty), inputMode: "numeric", "data-eqty": String(i), "aria-label": "Jumlah " + l.nama }),
+        el("button", { type: "button", "data-einc": String(i), "aria-label": "Tambah " + l.nama, text: "+" })),
+      el("span", { class: "s num", text: rp(l.harga * l.qty) }),
+      el("button", { type: "button", class: "x", "data-edel": String(i), "aria-label": "Hapus " + l.nama, text: "×" }))) : [el("li", { class: "empty", text: "Belum ada item." })]));
+    edTotals();
+  }
+  async function openEdit(nota) {
+    $("e-msg").className = "msg"; $("e-msg").textContent = "Memuat…";
+    try {
+      const [tx, menu] = await Promise.all([api("getTx", { nota }), menuAll.length ? Promise.resolve(menuAll) : api("menu")]);
+      menuAll = menu;
+      ed.nota = nota;
+      // Item lama dipertahankan dengan harga yang tercatat di nota.
+      ed.lines = (tx.items || []).map((i) => ({ nama: i.nama, satuan: i.satuan, kat: i.kat, harga: i.harga, qty: i.qty }));
+      if (!ed.lines.length && tx.itemText) ed.lines = [{ nama: tx.itemText.slice(0, 100), satuan: "item lain", kat: "Obat", harga: tx.subtotal, qty: 1 }];
+      $("dlg-title").textContent = "Ubah nota " + nota;
+      $("e-tanggal").value = tx.tanggal; $("e-metode").value = tx.metode || "Tunai";
+      $("e-pasien").value = tx.pasien || ""; $("e-hp").value = tx.hp || ""; $("e-catatan").value = tx.catatan || "";
+      $("e-diskon").value = tx.diskon ? fmt.format(tx.diskon) : ""; $("e-dibayar").value = tx.metode === "Tunai" && tx.dibayar ? fmt.format(tx.dibayar) : "";
+      $("e-menu").replaceChildren(el("option", { value: "", text: "+ Tambah item dari daftar…" }),
+        ...menu.filter((m) => m.aktif).map((m) => el("option", { value: m.id, text: `${m.nama} · ${m.satuan} · ${rp(m.harga)}` })));
+      edRender();
+      $("e-msg").textContent = "";
+      $("dlg-tx").showModal();
+    } catch (e) { toast(e.message, true); }
+  }
+  $("e-menu").addEventListener("change", (e) => {
+    const m = menuAll.find((x) => x.id === e.target.value);
+    e.target.value = "";
+    if (!m) return;
+    const same = ed.lines.find((l) => l.id === m.id);
+    if (same) same.qty = Math.min(999, same.qty + 1);
+    else ed.lines.push({ id: m.id, nama: m.nama, satuan: m.satuan, kat: m.kat, harga: m.harga, qty: 1 });
+    edRender();
+  });
+  $("e-lines").addEventListener("change", (e) => {
+    const i = e.target.dataset.eqty;
+    if (i == null) return;
+    const q = intOf(e.target.value);
+    if (q <= 0) ed.lines.splice(+i, 1); else ed.lines[+i].qty = Math.min(999, q);
+    edRender();
+  });
+  $("e-diskon").addEventListener("input", edTotals);
+  $("tx-form").addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    if (!ed.lines.length) { $("e-msg").className = "msg err"; $("e-msg").textContent = "Nota harus punya minimal satu item."; return; }
+    const t = edTotals();
+    const metode = $("e-metode").value, dibayar = intOf($("e-dibayar").value);
+    // Saat koreksi nota, uang diterima yang kurang dari total baru dianggap uang pas (server memakai nilai terbesar).
+    $("e-save").disabled = true; $("e-msg").className = "msg"; $("e-msg").textContent = "Menyimpan…";
+    try {
+      await api("updateTx", {
+        nota: ed.nota, tanggal: $("e-tanggal").value, pasien: $("e-pasien").value, hp: $("e-hp").value, catatan: $("e-catatan").value,
+        metode, diskon: t.disc, dibayar,
+        items: ed.lines.map((l) => (l.id ? { id: l.id, qty: l.qty } : { nama: l.nama, satuan: l.satuan, kat: l.kat, harga: l.harga, qty: l.qty })),
+      });
+      $("dlg-tx").close();
+      toast(`Nota ${ed.nota} diperbarui`);
+      loadRekap();
+    } catch (e) { $("e-msg").className = "msg err"; $("e-msg").textContent = e.message; } finally { $("e-save").disabled = false; }
+  });
+  async function deleteEdit() {
+    if (!confirm(`Hapus nota ${ed.nota}? Nota hilang dari rekap, tapi tetap tercatat di lembar Log.`)) return;
+    try {
+      await api("deleteTx", { nota: ed.nota });
+      $("dlg-tx").close();
+      toast(`Nota ${ed.nota} dihapus`);
+      loadRekap();
+    } catch (e) { $("e-msg").className = "msg err"; $("e-msg").textContent = e.message; }
+  }
+
   // ======================= pengaturan (admin) =======================
   function fillSettings() {
     const s = state.settings;
-    $("s-nama").value = s.nama; $("s-alamat").value = s.alamat; $("s-kontak").value = s.kontak;
+    $("s-nama").value = s.nama; $("s-alamat").value = s.alamat; $("s-wa").value = s.wa; $("s-kota").value = s.kota;
+    $("s-ig").value = s.ig; $("s-tiktok").value = s.tiktok; $("s-ttdnama").value = s.ttdNama;
     $("s-paper").value = s.paper; $("s-print").value = s.printMode; $("s-footer").value = s.footer;
+    loadAssets().then(renderPreview);
+  }
+  async function loadAssets() {
+    if (state.assets) return state.assets;
+    try { state.assets = await api("assets"); } catch (e) { state.assets = { logo: state.logo, ttd: "" }; }
+    $("s-logo-img").src = state.assets.logo || "";
+    return state.assets;
+  }
+  function renderPreview() {
+    const sample = state.last || {
+      nota: "MM-" + ymd(new Date()).slice(2).replace(/-/g, "") + "-001", waktu: new Date().toISOString(), pasien: "Contoh Pasien", hp: "0812-0000-0000",
+      items: [{ nama: "Pemeriksaan Mata Umum", satuan: "per kunjungan", qty: 1, harga: 150000 }, { nama: "Sendo", satuan: "1 papan", qty: 1, harga: 100000 }],
+      subtotal: 250000, diskon: 0, total: 250000, metode: "Tunai", dibayar: 250000, kembalian: 0,
+    };
+    // A5/A4 diperkecil supaya muat di kotak pratinjau; struk 58/80 mm tampil seukuran aslinya.
+    const big = state.settings.paper === "A5" || state.settings.paper === "A4";
+    $("s-preview").replaceChildren(el("div", { style: big ? "zoom:.72" : "" }, receiptNode(sample)));
+    $("s-logo-img").src = (state.assets && state.assets.logo) || "";
+  }
+
+  // ---- gambar: diperkecil di browser sebelum dikirim, supaya muat di spreadsheet ----
+  function fileToImage(file) {
+    return new Promise((resolve, reject) => {
+      if (!/^image\/(png|jpeg|webp)$/.test(file.type)) return reject(new Error("Pilih gambar PNG, JPG, atau WEBP."));
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = () => reject(new Error("Gambar tidak bisa dibaca."));
+      img.src = URL.createObjectURL(file);
+    });
+  }
+  function shrink(img, maxW, maxH) {
+    const r = Math.min(1, maxW / img.width, maxH / img.height);
+    const c = document.createElement("canvas");
+    c.width = Math.max(1, Math.round(img.width * r)); c.height = Math.max(1, Math.round(img.height * r));
+    c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+    let out = c.toDataURL("image/png");
+    if (out.length > 300000) out = c.toDataURL("image/webp", 0.85);
+    if (out.length > 300000) out = c.toDataURL("image/jpeg", 0.85);
+    return out;
+  }
+  async function saveAsset(key, data) {
+    $("asset-msg").className = "msg"; $("asset-msg").textContent = "Menyimpan…";
+    try {
+      const r = await api("saveAsset", { key, data });
+      state.assets = state.assets || {};
+      state.assets[key] = r.data;
+      if (key === "logo") setLogo(r.data);
+      renderPreview();
+      $("asset-msg").className = "msg ok";
+      $("asset-msg").textContent = key === "logo" ? (r.isDefault ? "Kembali ke logo bawaan." : "Logo disimpan.") : (data ? "Tanda tangan disimpan." : "Kwitansi tanpa tanda tangan.");
+    } catch (e) { $("asset-msg").className = "msg err"; $("asset-msg").textContent = e.message; }
+  }
+  $("s-logo-file").addEventListener("change", async (e) => {
+    const f = e.target.files[0]; e.target.value = "";
+    if (!f) return;
+    try { await saveAsset("logo", shrink(await fileToImage(f), 600, 400)); } catch (x) { $("asset-msg").className = "msg err"; $("asset-msg").textContent = x.message; }
+  });
+  $("s-ttd-file").addEventListener("change", async (e) => {
+    const f = e.target.files[0]; e.target.value = "";
+    if (!f) return;
+    try { await saveAsset("ttd", shrink(await fileToImage(f), 600, 260)); } catch (x) { $("asset-msg").className = "msg err"; $("asset-msg").textContent = x.message; }
+  });
+
+  // ---- kotak tanda tangan ----
+  const ttdPad = $("ttd-pad"), pctx = ttdPad.getContext("2d");
+  let drawing = false, inked = false;
+  pctx.lineWidth = 3.2; pctx.lineCap = "round"; pctx.lineJoin = "round"; pctx.strokeStyle = "#1b2a8a";
+  const padPos = (e) => { const r = ttdPad.getBoundingClientRect(); return [(e.clientX - r.left) * ttdPad.width / r.width, (e.clientY - r.top) * ttdPad.height / r.height]; };
+  ttdPad.addEventListener("pointerdown", (e) => { drawing = true; inked = true; ttdPad.setPointerCapture(e.pointerId); const [x, y] = padPos(e); pctx.beginPath(); pctx.moveTo(x, y); pctx.lineTo(x + 0.1, y + 0.1); pctx.stroke(); });
+  ttdPad.addEventListener("pointermove", (e) => { if (!drawing) return; const [x, y] = padPos(e); pctx.lineTo(x, y); pctx.stroke(); });
+  ["pointerup", "pointercancel", "pointerleave"].forEach((t) => ttdPad.addEventListener(t, () => { drawing = false; }));
+  function padTrimmed() {
+    const { data, width, height } = pctx.getImageData(0, 0, ttdPad.width, ttdPad.height);
+    let x0 = width, y0 = height, x1 = -1, y1 = -1;
+    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) if (data[(y * width + x) * 4 + 3] > 10) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    if (x1 < 0) return "";
+    const m = 8, c = document.createElement("canvas");
+    c.width = x1 - x0 + 1 + m * 2; c.height = y1 - y0 + 1 + m * 2;
+    c.getContext("2d").drawImage(ttdPad, x0 - m, y0 - m, c.width, c.height, 0, 0, c.width, c.height);
+    return c.toDataURL("image/png");
   }
   $("set-form").addEventListener("submit", async (ev) => {
     ev.preventDefault();
     try {
-      state.settings = await api("saveSettings", { nama: $("s-nama").value, alamat: $("s-alamat").value, kontak: $("s-kontak").value, paper: $("s-paper").value, printMode: $("s-print").value, footer: $("s-footer").value });
-      applySettings();
+      state.settings = await api("saveSettings", {
+        nama: $("s-nama").value, alamat: $("s-alamat").value, wa: $("s-wa").value, kota: $("s-kota").value,
+        ig: $("s-ig").value, tiktok: $("s-tiktok").value, ttdNama: $("s-ttdnama").value,
+        paper: $("s-paper").value, printMode: $("s-print").value, footer: $("s-footer").value,
+      });
+      applySettings(); fillSettings();
       $("set-msg").className = "msg ok"; $("set-msg").textContent = "Tersimpan.";
     } catch (e) { $("set-msg").className = "msg err"; $("set-msg").textContent = e.message; }
   });
@@ -702,6 +945,11 @@
     if (d.metode) return setMetode(d.metode);
     if (d.cash) { $("dibayar").value = fmt.format(Number(d.cash)); return renderTotals(); }
     if (d.reprint) { const w = state.settings.printMode === "tab" ? window.open("", "_blank") : null; return printNota(d.reprint, w); }
+    if (d.wa) return waForNota(d.wa, window.open("", "_blank"));
+    if (d.edit) return openEdit(d.edit);
+    if (d.einc) { const l = ed.lines[+d.einc]; l.qty = Math.min(999, l.qty + 1); return edRender(); }
+    if (d.edec) { const l = ed.lines[+d.edec]; if (l.qty <= 1) ed.lines.splice(+d.edec, 1); else l.qty -= 1; return edRender(); }
+    if (d.edel) { ed.lines.splice(+d.edel, 1); return edRender(); }
     if (d.rtab) { state.rtab = d.rtab; document.querySelectorAll("[data-rtab]").forEach((b) => b.setAttribute("aria-pressed", String(b === t))); return renderRekapTable(); }
     if (d.quick) { setQuick(d.quick); return loadRekap(); }
     if (d.medit) {
@@ -719,9 +967,18 @@
     switch (d.act) {
       case "logout": return logout(false);
       case "add-custom": return addCustom();
-      case "save": return save(false);
-      case "save-print": return save(true);
-      case "wa": return sendWa();
+      case "save": return save("plain");
+      case "save-print": return save("print");
+      case "save-wa": return save("wa");
+      case "wa-last": if (state.last) window.open(waUrl(state.last), "_blank"); return;
+      case "print-last": if (state.last) { const w = state.settings.printMode === "tab" ? window.open("", "_blank") : null; printNota(state.settings.printMode === "tab" ? state.last.nota : state.last, w); } return;
+      case "copy-last": if (state.last) toast((await copyText(state.last.link || "")) ? "Link kwitansi disalin." : "Gagal menyalin link.", false); return;
+      case "dlg-close": $("dlg-tx").close(); return;
+      case "tx-delete": return deleteEdit();
+      case "logo-default": return saveAsset("logo", "");
+      case "ttd-clear": pctx.clearRect(0, 0, ttdPad.width, ttdPad.height); inked = false; return;
+      case "ttd-save": { const data = inked ? padTrimmed() : ""; if (!data) { $("asset-msg").className = "msg err"; $("asset-msg").textContent = "Coret tanda tangan di kotak dulu, atau unggah gambarnya."; return; } return saveAsset("ttd", data); }
+      case "ttd-remove": return saveAsset("ttd", "");
       case "reset": return resetCart(true);
       case "to-cart": return $("cart").scrollIntoView({ behavior: "smooth" });
       case "csv": return exportCsv();
@@ -738,7 +995,7 @@
   $("m-q").addEventListener("input", renderMenuAdmin);
   $("p-hp").addEventListener("input", renderTotals);
   $("lines").addEventListener("change", (e) => { if (e.target.dataset.qty) setQty(e.target.dataset.qty, intOf(e.target.value)); });
-  for (const id of ["diskon", "dibayar", "c-harga", "m-harga"]) {
+  for (const id of ["diskon", "dibayar", "c-harga", "m-harga", "e-diskon", "e-dibayar"]) {
     $(id).addEventListener("input", (e) => { const n = intOf(e.target.value); e.target.value = n ? fmt.format(n) : ""; if (id === "diskon" || id === "dibayar") renderTotals(); });
   }
   $("c-harga").addEventListener("keydown", (e) => { if (e.key === "Enter") addCustom(); });
@@ -752,7 +1009,7 @@
   if (saved && saved.token) {
     state.token = saved.token; state.role = saved.role;
     api("bootstrap").then((boot) => {
-      state.settings = boot.settings; state.menu = boot.menu;
+      state.settings = boot.settings; state.menu = boot.menu; setLogo(boot.logo);
       showApp(); renderDash(boot.dashboard); renderCatalog(); renderCart(); show("dash"); flushPending();
     }).catch(() => logout(true));
   } else {
