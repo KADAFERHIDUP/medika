@@ -10,7 +10,7 @@
   const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
   const fmtDT = (iso) => new Date(iso).toLocaleString("id-ID", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
   const fmtDay = (s) => new Date(s + "T12:00:00").toLocaleDateString("id-ID", { weekday: "short", day: "numeric", month: "short" });
-  const shortRp = (n) => n >= 1e6 ? (n / 1e6).toLocaleString("id-ID", { maximumFractionDigits: 1 }) + " jt" : n >= 1e3 ? Math.round(n / 1e3) + " rb" : String(n);
+  const shortRp = (n) => n >= 1e6 ? (n / 1e6).toLocaleString("id-ID", { maximumFractionDigits: 2 }) + " jt" : n >= 1e3 ? Math.round(n / 1e3) + " rb" : String(n);
 
   function el(tag, attrs, ...kids) {
     const e = document.createElement(tag);
@@ -212,8 +212,9 @@
   function barChart(box, days) {
     const W = 760, H = 300, L = 46, R = 8, T = 18, B = 32;
     const max = Math.max(1, ...days.map((d) => Math.max(d.tindakan, d.obat)));
-    const step = Math.pow(10, Math.floor(Math.log10(max)));
-    const nice = Math.ceil(max / step) * step;
+    // Batas atas sumbu: angka bulat terdekat di atas nilai tertinggi, yang seperempatnya juga bulat.
+    const mag = Math.pow(10, Math.floor(Math.log10(max)));
+    const nice = [1, 1.2, 1.6, 2, 2.4, 3, 4, 5, 6, 8, 10].map((m) => m * mag).find((v) => v >= max);
     const ticks = [0, nice / 4, nice / 2, (nice * 3) / 4, nice];
     const y = (v) => T + (H - T - B) * (1 - v / nice);
     const cw = (W - L - R) / days.length;
@@ -503,7 +504,9 @@
     return el("div", { style: `width:${width};margin:0 auto;font:12.5px/1.45 Arial,sans-serif;color:#000` },
       el("div", { style: "text-align:center;border-bottom:1px dashed #000;padding-bottom:8px;margin-bottom:8px" }, el("b", { style: "font-size:16px;display:block", text: s.nama }), s.alamat ? el("div", { text: s.alamat }) : null, s.kontak ? el("div", { text: "Telp/WA " + s.kontak }) : null),
       kv("No. nota", tx.nota, true), kv("Tanggal", new Date(tx.waktu).toLocaleString("id-ID")), kv("Pasien", tx.pasien, true),
-      el("div", { style: "margin:8px 0;border-top:1px dotted #999" }, tx.items.map((i) => el("div", { style: "display:flex;justify-content:space-between;border-bottom:1px dotted #999;padding:4px 0" }, el("span", {}, i.nama, el("br"), el("small", { text: `${i.satuan} · ${i.qty} × ${rp(i.harga)}` })), el("span", { text: rp(i.harga * i.qty) })))),
+      el("div", { style: "margin:8px 0;border-top:1px dotted #999" }, (tx.items || []).length
+        ? tx.items.map((i) => el("div", { style: "display:flex;justify-content:space-between;border-bottom:1px dotted #999;padding:4px 0" }, el("span", {}, i.nama, el("br"), el("small", { text: `${i.satuan} · ${i.qty} × ${rp(i.harga)}` })), el("span", { text: rp(i.harga * i.qty) })))
+        : el("div", { style: "padding:4px 0", text: tx.itemText || "" })),
       tx.diskon ? kv("Diskon", "−" + rp(tx.diskon)) : null,
       el("div", { style: "display:flex;justify-content:space-between;font-weight:800;font-size:15px;border-top:1.5px solid #000;padding-top:6px" }, el("span", { text: "TOTAL" }), el("span", { text: rp(tx.total) })),
       kv("Bayar", tx.metode + (tx.metode === "Tunai" ? " " + rp(tx.dibayar) : "")),

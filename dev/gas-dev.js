@@ -157,7 +157,7 @@ http.createServer((req, res) => {
       if (u.pathname === "/__fail") { failRpc = u.query.on === "1"; return res.end("ok"); }
       if (u.pathname === "/__reset") { sheets = {}; props = {}; cache.clear(); return res.end("ok"); }
       if (u.pathname === "/__seed") { const d = JSON.parse(body); for (const [k, rows] of Object.entries(d)) { const s = new Sheet(k); s.rows = rows.map((r) => r.map((v) => (typeof v === "string" && /^\d{4}-\d\d-\d\dT/.test(v) ? new Date(v) : v))); sheets[k] = s; } return res.end("ok"); }
-      if (u.pathname === "/__expire") { for (const k of [...cache.keys()]) if (k.startsWith("s_")) cache.delete(k); return res.end("ok"); }
+      if (u.pathname === "/__expire") { const pre = u.query.prefix || "s_"; for (const k of [...cache.keys()]) if (k.startsWith(pre)) cache.delete(k); return res.end("ok"); }
       if (u.pathname === "/rpc" && req.method === "POST") {
         if (failRpc) { res.writeHead(503); return res.end("jaringan putus (simulasi)"); }
         const { fn, args } = JSON.parse(body);
