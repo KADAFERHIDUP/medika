@@ -90,7 +90,7 @@ const readSrc = (name) => fs.readFileSync(path.join(SRC, name + ".html"), "utf8"
 
 const ctx = {
   console, Date, JSON, Math, String, Number, Array, Object, Error, isFinite, isNaN, parseInt,
-  SpreadsheetApp: { getActiveSpreadsheet: () => ss },
+  SpreadsheetApp: { getActiveSpreadsheet: () => (process.env.STANDALONE ? null : ss), openById: (id) => { if (id !== "TEST-ID") throw new Error("ID salah: " + id); return ss; } },
   PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => (k in props ? props[k] : null), setProperty: (k, v) => { props[k] = String(v); }, deleteProperty: (k) => { delete props[k]; }, getKeys: () => Object.keys(props) }) },
   CacheService: { getScriptCache: () => ({
     get: (k) => { const e = cache.get(k); if (!e || e.exp < Date.now()) { cache.delete(k); return null; } return e.v; },
