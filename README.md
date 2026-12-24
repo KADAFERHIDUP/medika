@@ -78,6 +78,15 @@ Penjelasan lengkap, cara memastikan, dan langkah menempel: [docs/GOOGLE-SITES.md
 
 > "Siapa saja" berarti halaman bisa dibuka tanpa akun Google, tetapi semua data tetap dikunci PIN di server. Tanpa PIN yang benar, tidak ada data yang bisa dibaca atau ditulis. PIN disimpan dalam bentuk hash, bukan teks asli. Setelah 10 kali salah PIN, login dikunci 5 menit.
 
+### Kalau Apps Script menolak dibuka ("Halaman tidak ditemukan")
+
+Ini terjadi kalau di browser ada beberapa akun Google dan akun yang dipakai bukan akun pertama. Pasang sebagai proyek terpisah:
+
+1. Buka **script.google.com** (pastikan akun yang benar di kanan atas) → **Project baru**.
+2. Tempel file-file dari `src/` seperti langkah 3–6 di atas.
+3. Di `Code.gs`, isi `const SPREADSHEET_ID = "..."` dengan ID spreadsheet, yaitu bagian alamat di antara `/d/` dan `/edit`.
+4. Lanjut deploy seperti langkah 7–8.
+
 ## Menempel di Google Sites
 
 1. Di Google Sites, klik **Sisipkan → Sematkan → Menurut URL**.

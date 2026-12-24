@@ -183,7 +183,7 @@
     return { content: content, title: "", getContent: function () { return this.content; }, setTitle: function (t) { this.title = t; return this; }, addMetaTag: function () { return this; }, setXFrameOptionsMode: function () { return this; } };
   }
 
-  global.SpreadsheetApp = { getActiveSpreadsheet: function () { return ss; } };
+  global.SpreadsheetApp = { getActiveSpreadsheet: function () { return ss; }, openById: function () { return ss; } };
   global.PropertiesService = { getScriptProperties: function () {
     return {
       getProperty: function (k) { return k in db.props ? db.props[k] : null; },
@@ -402,6 +402,24 @@ const DEFAULT_LOGO = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAARgAAAD9CAMA
  * dari browser. Yang bisa dipanggil hanya doGet, include, setupPins, login, dan api.
  */
 
+/**
+ * ID spreadsheet database. Kosongkan kalau kode ini dipasang lewat Ekstensi → Apps Script
+ * di dalam spreadsheet itu sendiri. Isi kalau kode dipasang sebagai proyek terpisah
+ * (script.google.com → Project baru), misalnya karena ada beberapa akun Google di satu browser.
+ * ID ada di alamat spreadsheet: docs.google.com/spreadsheets/d/<ID>/edit
+ */
+const SPREADSHEET_ID = "";
+
+/** Spreadsheet database: yang memuat skrip ini, atau yang ditunjuk SPREADSHEET_ID. */
+let book__ = null;
+function book_() {
+  if (book__) return book__;
+  if (SPREADSHEET_ID) return (book__ = SpreadsheetApp.openById(SPREADSHEET_ID));
+  const active = SpreadsheetApp.getActiveSpreadsheet();
+  if (!active) throw err_("NO_SHEET", "Spreadsheet belum disambungkan. Isi SPREADSHEET_ID di Code.gs.");
+  return (book__ = active);
+}
+
 const APP = {
   sheets: {
     tx: "Transaksi",
@@ -552,7 +570,7 @@ function api(token, action, payload) {
       case "saveSettings": return saveSettings_(p);
       case "changePin": return changePin_(p);
       case "rebuildDaily": return rebuildDaily_();
-      case "sheetUrl": return { url: SpreadsheetApp.getActiveSpreadsheet().getUrl() };
+      case "sheetUrl": return { url: book_().getUrl() };
       case "getTx": return txForEdit_(String(p.nota || ""));
       case "updateTx": return updateTx_(p);
       case "deleteTx": return deleteTx_(String(p.nota || ""));
@@ -615,7 +633,7 @@ function toDate_(v) {
 }
 
 function sheet_(name, header) {
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const ss = book_();
   let sh = ss.getSheetByName(name);
   if (!sh) {
     sh = ss.insertSheet(name);
@@ -692,7 +710,7 @@ function changePin_(p) {
 // ======================= menu =======================
 
 function ensureMenu_() {
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const ss = book_();
   let sh = ss.getSheetByName(APP.sheets.menu);
   if (sh && sh.getLastRow() > 0) {
     const head = sh.getRange(1, 1, 1, APP.menuHeader.length).getValues()[0].map(String);
@@ -868,7 +886,7 @@ function nextNota_(when, shTx) {
       });
     };
     scan(shTx, 1);
-    scan(SpreadsheetApp.getActiveSpreadsheet().getSheetByName(APP.sheets.log), 3);
+    scan(book_().getSheetByName(APP.sheets.log), 3);
   }
   n += 1;
   if (day === today) {
@@ -953,7 +971,7 @@ function rebuildDailyUnlocked_() {
 }
 
 function readTxRows_() {
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const ss = book_();
   const sh = ss.getSheetByName(APP.sheets.tx);
   if (!sh || sh.getLastRow() < 2) return [];
   const width = Math.max(6, Math.min(sh.getLastColumn(), APP.txHeader.length));
@@ -971,7 +989,7 @@ function readTxRows_() {
 }
 
 function readDetailRows_() {
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const ss = book_();
   const sh = ss.getSheetByName(APP.sheets.detail);
   if (!sh || sh.getLastRow() < 2) return [];
   return sh.getRange(2, 1, sh.getLastRow() - 1, APP.detailHeader.length).getValues().map(function (r) {
@@ -1252,7 +1270,7 @@ function asset_(key) {
   const cache = CacheService.getScriptCache();
   const hit = cache.get("asset_" + key);
   if (hit !== null) return hit === "-" ? defaultAsset_(key) : hit;
-  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(APP.sheets.asset);
+  const sh = book_().getSheetByName(APP.sheets.asset);
   let data = "";
   if (sh && sh.getLastRow() > 1) {
     data = sh.getRange(2, 1, sh.getLastRow() - 1, 3).getValues()

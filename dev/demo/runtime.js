@@ -171,7 +171,7 @@
     return { content: content, title: "", getContent: function () { return this.content; }, setTitle: function (t) { this.title = t; return this; }, addMetaTag: function () { return this; }, setXFrameOptionsMode: function () { return this; } };
   }
 
-  global.SpreadsheetApp = { getActiveSpreadsheet: function () { return ss; } };
+  global.SpreadsheetApp = { getActiveSpreadsheet: function () { return ss; }, openById: function () { return ss; } };
   global.PropertiesService = { getScriptProperties: function () {
     return {
       getProperty: function (k) { return k in db.props ? db.props[k] : null; },
